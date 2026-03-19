@@ -1,0 +1,72 @@
+﻿@extends('layouts.admin')
+
+@section('title', 'IdeFarm | Ranking de Performance')
+
+@section('content')
+<div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Inteligência</p>
+            <h1 class="mt-1 text-2xl font-bold text-gray-800 dark:text-white">Ranking de Performance</h1>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Farmácias que atendem mais rápido e com maior taxa de conclusão (sem avaliações registradas).</p>
+        </div>
+        <span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">Score combinado</span>
+    </div>
+
+    <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Lista de performance</h2>
+            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-performance">
+                <div class="relative">
+                    <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text"
+                           data-table-search
+                           placeholder="Pesquisar farmácia"
+                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                </div>
+            </div>
+        </div>
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-sm" id="tabela-performance">
+                <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
+                    <tr>
+                        <th class="px-3 py-3">Posição</th>
+                        <th class="px-3 py-3">Farmácia</th>
+                        <th class="px-3 py-3">Reservas</th>
+                        <th class="px-3 py-3">Levantadas</th>
+                        <th class="px-3 py-3">Tempo médio (min)</th>
+                        <th class="px-3 py-3">Taxa de conclusão</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                    @forelse ($ranking as $index => $item)
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                            <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">#{{ $index + 1 }}</td>
+                            <td class="px-3 py-3">
+                                <p class="font-semibold text-gray-800 dark:text-white">{{ $item->farmacia?->nome ?? 'Farmácia' }}</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">{{ $item->farmacia?->cidade ?: 'Cidade não informada' }}</p>
+                            </td>
+                            <td class="px-3 py-3 text-gray-700 dark:text-gray-200">{{ $item->total_reservas }}</td>
+                            <td class="px-3 py-3 text-emerald-600 font-semibold">{{ $item->levantadas }}</td>
+                            <td class="px-3 py-3 text-gray-700 dark:text-gray-200">
+                                {{ $item->tempo_medio_min !== null ? number_format($item->tempo_medio_min, 1, ',', '.') : 'N/A' }}
+                            </td>
+                            <td class="px-3 py-3">
+                                <span class="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                    {{ number_format($item->taxa_conclusao * 100, 1, ',', '.') }}%
+                                </span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                Sem dados de performance disponíveis.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+@endsection

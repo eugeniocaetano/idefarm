@@ -1,0 +1,101 @@
+@extends('layouts.pharmacy')
+
+@section('title', 'IdeFarm | Notificacoes da Farmacia')
+
+@push('head')
+    @include('pharmacy.partials.paper-styles')
+@endpush
+
+@section('content')
+<div class="space-y-6">
+            <section class="paper-card paper-pane" data-aos="fade-up">
+                @php
+                    $highlightId = request('highlight');
+                @endphp
+                <div class="flex items-center justify-between gap-3 mb-4">
+                    <h2 class="paper-section-title">Atividades e notificacoes</h2>
+                    <form method="POST" action="{{ route('pharmacy.notifications.read_all') }}" class="js-ajax-crud-form">
+                        @csrf
+                        <button type="submit" class="text-sm text-ideBlue hover:underline">Marcar todas como lidas</button>
+                    </form>
+                </div>
+
+                <div class="mb-4 flex flex-wrap items-center gap-2" data-pharmacy-table-filter data-table-id="pharmacy-notifications-list">
+                    <div class="relative">
+                        <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        <input type="text"
+                               data-table-search
+                               placeholder="Pesquisar notificacao"
+                               class="h-10 w-72 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                    </div>
+                    <select data-table-filter data-filter-key="status"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                        <option value="">Todos os estados</option>
+                        <option value="nova">Novas</option>
+                        <option value="lida">Lidas</option>
+                    </select>
+                </div>
+
+                <div id="pharmacy-notifications-list" class="space-y-6">
+                <div class="mb-6">
+                    <h3 class="font-semibold text-gray-700 mb-2">Novas ({{ $newNotifications->count() }})</h3>
+                    @if ($newNotifications->isEmpty())
+                        <p class="text-sm text-gray-600">Nao existem novas notificacoes.</p>
+                    @else
+                        <ul class="space-y-2">
+                            @foreach ($newNotifications as $notification)
+                                <li data-highlight-id="notification-{{ $notification->id }}"
+                                    data-filter-row
+                                    data-status="nova"
+                                    data-notification-status="nova"
+                                    data-filter-date="{{ $notification->created_at?->format('Y-m-d H:i:s') }}"
+                                    data-search-text="{{ strtolower(trim($notification->title.' '.$notification->message)) }}"
+                                    class="text-sm p-3 rounded-lg border border-gray-200 bg-gray-50 {{ $highlightId === 'notification-'.$notification->id ? 'paper-highlight' : '' }}">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p class="font-semibold">{{ $notification->title }}</p>
+                                            <p class="text-gray-700">{{ $notification->message }}</p>
+                                            <span class="text-xs text-gray-500">
+                                                {{ $notification->created_at?->format('d/m/Y H:i') }}
+                                            </span>
+                                        </div>
+                                        <form method="POST" action="{{ route('pharmacy.notifications.read', $notification) }}" class="js-ajax-crud-form">
+                                            @csrf
+                                            <button type="submit" class="text-xs text-ideBlue hover:underline">Marcar como lida</button>
+                                        </form>
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+
+                <div>
+                    <h3 class="font-semibold text-gray-700 mb-2">Lidas ({{ $oldNotifications->count() }})</h3>
+                    @if ($oldNotifications->isEmpty())
+                        <p class="text-sm text-gray-600">Ainda nao existem notificacoes lidas.</p>
+                    @else
+                        <ul class="space-y-2">
+                            @foreach ($oldNotifications as $notification)
+                                <li data-highlight-id="notification-{{ $notification->id }}"
+                                    data-filter-row
+                                    data-status="lida"
+                                    data-notification-status="lida"
+                                    data-filter-date="{{ ($notification->read_at ?: $notification->created_at)?->format('Y-m-d H:i:s') }}"
+                                    data-search-text="{{ strtolower(trim($notification->title.' '.$notification->message)) }}"
+                                    class="text-sm p-3 rounded-lg border border-gray-200 bg-gray-50 {{ $highlightId === 'notification-'.$notification->id ? 'paper-highlight' : '' }}">
+                                    <p class="font-semibold">{{ $notification->title }}</p>
+                                    <p class="text-gray-700">{{ $notification->message }}</p>
+                                    <span class="text-xs text-gray-500">
+                                        Lida em: {{ $notification->read_at?->format('d/m/Y H:i') ?: $notification->created_at?->format('d/m/Y H:i') }}
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+                </div>
+            </section>
+        </div>
+
+@endsection
