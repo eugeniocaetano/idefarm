@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,15 @@ class PharmacyPayout extends Model
         'autorizado_em',
         'pago_em',
         'observacao',
+        'mpesa_transaction_reference',
+        'mpesa_third_party_reference',
+        'mpesa_transaction_id',
+        'mpesa_conversation_id',
+        'telefone_destino',
+        'tentativas',
+        'erro',
+        'resposta_gateway',
+        'enviado_em',
     ];
 
     protected function casts(): array
@@ -32,6 +42,9 @@ class PharmacyPayout extends Model
             'total_liquido' => 'float',
             'autorizado_em' => 'datetime',
             'pago_em' => 'datetime',
+            'enviado_em' => 'datetime',
+            'tentativas' => 'integer',
+            'resposta_gateway' => 'array',
         ];
     }
 

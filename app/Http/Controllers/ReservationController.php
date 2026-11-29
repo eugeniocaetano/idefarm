@@ -6,6 +6,8 @@ use App\Models\CarrinhoReserva;
 use App\Models\CarrinhoReservaItem;
 use App\Models\FarmaciaMedicamento;
 use App\Models\PharmacyNotification;
+use App\Models\PharmacyPayout;
+use App\Services\MpesaGateway;
 use App\Models\Reserva;
 use App\Models\ReservaItem;
 use App\Models\SystemSetting;
@@ -593,10 +595,11 @@ class ReservationController extends Controller
     public function pagarMpesa(Request $request): JsonResponse
     {
         $request->merge([
-            'phone' => preg_replace('/[\s-]+/', '', (string) $request->input('phone')),
+            'phone' => preg_replace('/[\\s-]+/', '', (string) $request->input('phone')),
         ]);
+
         $data = $request->validate([
-            'phone' => ['required', 'regex:/^(?:\+?258)?8[45]\d{7}$/'],
+            'phone' => ['required', 'regex:/^(?:\\+?258)?8[45]\\d{7}$/'],
             'selected_item_ids' => ['nullable', 'array'],
             'selected_item_ids.*' => ['integer'],
             'q' => ['nullable', 'string', 'max:120'],
@@ -616,56 +619,188 @@ class ReservationController extends Controller
                 $selectedItems,
                 trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
             );
-            require_once base_path('mpesa.php');
-            $valor = (float) $checkoutData['valor_entrada_total'];
-            $telefoneMpesa = preg_replace('/\D+/', '', (string) $data['phone']);
-            if (str_starts_with($telefoneMpesa, '258') && strlen($telefoneMpesa) === 12) {
-                $telefoneMpesa = substr($telefoneMpesa, 3);
-            }
-            $numeroTenant = trim((string) config('services.mpesa.tenant_number'));
-            $feePercent = (float) SystemSetting::getValue(
-                'platform_fee_percent',
-                (string) config('idefarm.platform_fee_percent', 10)
-            );
-            $feeMin = (float) SystemSetting::getValue(
-                'platform_fee_min',
-                (string) config('idefarm.platform_fee_min', 0)
-            );
-            $comissao = min($valor, max(round($valor * ($feePercent / 100), 2), $feeMin));
-            $result = \pagarMpesa($valor, $telefoneMpesa, $numeroTenant, $comissao);
-            $reference = (string) ($result['reference'] ?? '');
 
-            if (($result['status'] ?? '') === 'success') {
-                $reservas = $this->finalizeReservationsFromCheckout(
-                    (int) $request->user()->id,
-                    $checkoutData,
-                    'mpesa',
-                    $reference
-                );
-                return response()->json($this->buildCapturePayload(
+            /** @var MpesaGateway $gateway */
+            $gateway = app(MpesaGateway::class);
+            $c2b = $gateway->c2b(
+                (float) $checkoutData['valor_entrada_total'],
+                (string) $data['phone']
+            );
+
+            if (($c2b['response_code'] ?? '') !== 'INS-0') {
+                return response()->json([
+                    'status' => 'failed',
+                    'reference' => $c2b['third_party_reference'] ?? null,
+                    'message' => $c2b['description'] ?: 'O M-Pesa não confirmou a cobrança. Nenhuma reserva ou transferência foi criada.',
+                    'gateway_response' => $c2b['raw'] ?? [],
+                ], 422);
+            }
+
+            $reservas = $this->finalizeReservationsFromCheckout(
+                (int) $request->user()->id,
+                $checkoutData,
+                'mpesa',
+                (string) ($c2b['transaction_id'] ?: $c2b['third_party_reference'])
+            );
+
+            $payoutResults = $this->iniciarRepassesMpesa($reservas, $gateway);
+
+            $allSent = collect($payoutResults)->every(fn (array $payout) => in_array($payout['status'], ['enviado', 'pago'], true));
+            $message = $allSent
+                ? 'Pagamento recebido. As transferências para as farmácias foram submetidas ao M-Pesa.'
+                : 'Pagamento recebido e reservas criadas. Algumas transferências para as farmácias precisam de verificação.';
+
+            return response()->json(array_merge(
+                $this->buildCapturePayload(
                     $reservas,
                     trim((string) ($checkoutData['q'] ?? '')),
-                    'Pagamento M-Pesa confirmado e reservas criadas com sucesso.'
-                ));
-            }
-
-            if (($result['status'] ?? '') === 'pending') {
-                return response()->json([
-                    'status' => 'pending',
-                    'reference' => $reference,
-                    'message' => 'Pedido enviado. Confirme o pagamento no seu telefone M-Pesa; as reservas só serão criadas após a confirmação do gateway.',
-                ], 202);
-            }
-
-            return response()->json([
-                'message' => $result['message'] ?: 'Não foi possível iniciar o pagamento M-Pesa.',
-            ], 422);
+                    $message
+                ),
+                [
+                    'payment_status' => 'confirmed',
+                    'mpesa_transaction_id' => $c2b['transaction_id'],
+                    'payouts' => $payoutResults,
+                ]
+            ));
         } catch (ValidationException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (Throwable $e) {
-            Log::error('Falha ao iniciar pagamento M-Pesa', ['error' => $e->getMessage()]);
-            return response()->json(['message' => 'Erro interno ao iniciar o pagamento M-Pesa.'], 500);
+            Log::error('Falha ao processar pagamento M-Pesa e repasses', [
+                'patient_id' => $request->user()?->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'Não foi possível concluir o processamento M-Pesa. Se o cliente já autorizou a cobrança, verifique a transação antes de tentar novamente.',
+            ], 500);
         }
+    }
+
+    /**
+     * Cria um registo por farmácia antes de chamar o B2C.
+     * Um registo existente nunca é reenviado automaticamente, evitando pagamentos duplicados.
+     */
+    private function iniciarRepassesMpesa(Collection $reservas, MpesaGateway $gateway): array
+    {
+        $feePercent = (float) SystemSetting::getValue(
+            'platform_fee_percent',
+            (string) config('idefarm.platform_fee_percent', 10)
+        );
+        $feeMin = (float) SystemSetting::getValue(
+            'platform_fee_min',
+            (string) config('idefarm.platform_fee_min', 0)
+        );
+
+        $results = [];
+
+        foreach ($reservas as $reserva) {
+            $reserva->loadMissing('farmacia');
+            $existing = PharmacyPayout::query()->where('reserva_id', $reserva->id)->first();
+
+            if ($existing) {
+                $results[] = [
+                    'reserva_id' => (int) $reserva->id,
+                    'pharmacy_id' => (int) $reserva->farmacia_id,
+                    'status' => (string) $existing->status,
+                    'message' => 'Já existe um registo de repasse para esta reserva; não foi enviado novamente.',
+                ];
+                continue;
+            }
+
+            $total = (float) ReservaItem::query()
+                ->where('reserva_id', $reserva->id)
+                ->selectRaw('COALESCE(SUM(quantidade * preco), 0) as total')
+                ->value('total');
+
+            $commission = min($total, max(round($total * ($feePercent / 100), 2), $feeMin));
+            $net = max(0, round($total - $commission, 2));
+            $phone = trim((string) ($reserva->farmacia?->phone ?? ''));
+            $refs = $gateway->newReferences();
+
+            $payout = PharmacyPayout::create([
+                'pharmacy_id' => (int) $reserva->farmacia_id,
+                'reserva_id' => (int) $reserva->id,
+                'total_bruto' => $total,
+                'taxa_plataforma' => $commission,
+                'total_liquido' => $net,
+                'status' => 'processando',
+                'mpesa_transaction_reference' => $refs['transaction_reference'],
+                'mpesa_third_party_reference' => $refs['third_party_reference'],
+                'telefone_destino' => $phone,
+                'tentativas' => 1,
+                'autorizado_em' => now(),
+                'observacao' => 'Repasse automático após confirmação C2B.',
+            ]);
+
+            if ($phone === '' || $net <= 0) {
+                $payout->update([
+                    'status' => 'falhou',
+                    'erro' => $phone === '' ? 'A farmácia não tem número M-Pesa registado.' : 'O valor líquido do repasse é zero.',
+                ]);
+                $results[] = [
+                    'reserva_id' => (int) $reserva->id,
+                    'pharmacy_id' => (int) $reserva->farmacia_id,
+                    'payout_id' => (int) $payout->id,
+                    'status' => 'falhou',
+                    'message' => (string) $payout->erro,
+                ];
+                continue;
+            }
+
+            try {
+                $response = $gateway->b2c(
+                    $net,
+                    $phone,
+                    $refs['transaction_reference'],
+                    $refs['third_party_reference']
+                );
+
+                $accepted = ($response['response_code'] ?? '') === 'INS-0';
+                $transactionStatus = strtolower(trim((string) ($response['transaction_status'] ?? '')));
+                $completed = $accepted && in_array($transactionStatus, ['completed', 'success', 'successful', 'completed successfully'], true);
+                $payout->update([
+                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
+                    'pago_em' => $completed ? now() : null,
+                    'mpesa_transaction_id' => $response['transaction_id'] ?: null,
+                    'mpesa_conversation_id' => $response['conversation_id'] ?: null,
+                    'resposta_gateway' => $response['raw'] ?? [],
+                    'erro' => $accepted ? null : ($response['description'] ?: 'O M-Pesa recusou o pedido B2C.'),
+                    'enviado_em' => $accepted ? now() : null,
+                ]);
+
+                $results[] = [
+                    'reserva_id' => (int) $reserva->id,
+                    'pharmacy_id' => (int) $reserva->farmacia_id,
+                    'payout_id' => (int) $payout->id,
+                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
+                    'transaction_id' => $response['transaction_id'],
+                    'message' => $response['description'],
+                ];
+            } catch (Throwable $exception) {
+                // A ligação pode falhar depois de o pedido chegar ao gateway.
+                // Por segurança, não reenviar automaticamente este B2C.
+                $payout->update([
+                    'status' => 'verificacao',
+                    'erro' => 'Resultado incerto; consultar o estado no M-Pesa antes de qualquer novo envio. '.$exception->getMessage(),
+                ]);
+
+                Log::warning('Resultado incerto ao submeter repasse B2C.', [
+                    'payout_id' => $payout->id,
+                    'third_party_reference' => $refs['third_party_reference'],
+                    'error' => $exception->getMessage(),
+                ]);
+
+                $results[] = [
+                    'reserva_id' => (int) $reserva->id,
+                    'pharmacy_id' => (int) $reserva->farmacia_id,
+                    'payout_id' => (int) $payout->id,
+                    'status' => 'verificacao',
+                    'message' => 'Resultado incerto. Consulte a transação antes de tentar novamente.',
+                ];
+            }
+        }
+
+        return $results;
     }
 
     public function success(Request $request, Reserva $reserva): View

@@ -113,6 +113,7 @@ Route::middleware(['auth', 'force_password_change', 'role:admin'])->prefix('admi
     Route::get('/financeiro/repasses', [AdminController::class, 'repasses'])->name('repasses');
     Route::post('/financeiro/repasses/autorizar', [AdminController::class, 'autorizarRepasse'])->name('repasses.autorizar');
     Route::post('/financeiro/repasses/{payout}/pago', [AdminController::class, 'marcarRepassePago'])->name('repasses.pago');
+    Route::post('/financeiro/repasses/{payout}/consultar', [AdminController::class, 'consultarRepasseMpesa'])->name('repasses.consultar');
     Route::get('/geofencing', [AdminController::class, 'geofencing'])->name('geofencing');
     Route::post('/geofencing/{pharmacy}', [AdminController::class, 'validarGeofencing'])->name('geofencing.validar');
     Route::get('/heatmap', [AdminController::class, 'heatmap'])->name('heatmap');

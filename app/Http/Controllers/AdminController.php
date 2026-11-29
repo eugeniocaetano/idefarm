@@ -15,6 +15,7 @@ use App\Models\SearchLog;
 use App\Models\SystemSetting;
 use App\Models\SystemLog;
 use App\Models\User;
+use App\Services\MpesaGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -553,6 +554,62 @@ class AdminController extends Controller
         }
 
         return back()->with('status', 'Repasse marcado como pago.');
+    }
+
+    public function consultarRepasseMpesa(Request $request, PharmacyPayout $payout): RedirectResponse
+    {
+        if (! in_array($payout->status, ['enviado', 'verificacao', 'processando'], true)) {
+            return back()->with('status', 'Este repasse não está pendente de confirmação M-Pesa.');
+        }
+
+        if (! $payout->mpesa_transaction_id || ! $payout->mpesa_third_party_reference) {
+            return back()->with('status', 'O M-Pesa ainda não forneceu referências suficientes para consultar esta transferência.');
+        }
+
+        try {
+            /** @var MpesaGateway $gateway */
+            $gateway = app(MpesaGateway::class);
+            $response = $gateway->status(
+                (string) $payout->mpesa_transaction_id,
+                (string) $payout->mpesa_third_party_reference
+            );
+
+            $transactionStatus = strtolower(trim((string) ($response['transaction_status'] ?? '')));
+            $status = $payout->status;
+
+            if (in_array($transactionStatus, ['completed', 'success', 'successful', 'completed successfully'], true)) {
+                $status = 'pago';
+            } elseif (in_array($transactionStatus, ['failed', 'failure', 'rejected', 'cancelled', 'canceled'], true)) {
+                $status = 'falhou';
+            } else {
+                $status = 'verificacao';
+            }
+
+            $payout->update([
+                'status' => $status,
+                'pago_em' => $status === 'pago' ? now() : $payout->pago_em,
+                'resposta_gateway' => $response['raw'] ?? [],
+                'erro' => $status === 'falhou'
+                    ? ($response['description'] ?: 'O M-Pesa informou que a transferência falhou.')
+                    : ($status === 'verificacao' ? 'O M-Pesa ainda não confirmou o estado final da transferência.' : null),
+            ]);
+
+            return back()->with(
+                'status',
+                $status === 'pago'
+                    ? 'Transferência confirmada como paga pelo M-Pesa.'
+                    : ($status === 'falhou'
+                        ? 'O M-Pesa informou que a transferência falhou. Verifique o registo antes de qualquer novo envio.'
+                        : 'A transferência continua sem confirmação final. Consulte novamente mais tarde.')
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('Falha ao consultar estado de repasse M-Pesa.', [
+                'payout_id' => $payout->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return back()->with('status', 'Não foi possível consultar agora. O estado foi mantido para verificação posterior.');
+        }
     }
 
     public function geofencing(): View
