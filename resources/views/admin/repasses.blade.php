@@ -121,6 +121,10 @@
                         class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     <option value="">Todos os status</option>
                     <option value="autorizado">Autorizado</option>
+                    <option value="processando">Processando</option>
+                    <option value="enviado">Enviado ao M-Pesa</option>
+                    <option value="verificacao">Em verificação</option>
+                    <option value="falhou">Falhou</option>
                     <option value="pago">Pago</option>
                 </select>
                 <select data-table-filter data-filter-key="pharmacy"
@@ -162,18 +166,35 @@
                                     {{ ucfirst($payout->status) }}
                                 </span>
                             </td>
-                            <td class="px-3 py-3 text-emerald-600">MZN {{ number_format((float) $payout->total_liquido, 2, ',', '.') }}</td>
-                            <td class="px-3 py-3 text-gray-500 dark:text-gray-400">{{ $payout->autorizadoPor?->name ?? '-' }}</td>
+                            <td class="px-3 py-3 text-emerald-600">
+                                MZN {{ number_format((float) $payout->total_liquido, 2, ',', '.') }}
+                                @if ($payout->mpesa_third_party_reference)
+                                    <p class="mt-1 text-[11px] text-gray-400">Ref.: {{ $payout->mpesa_third_party_reference }}</p>
+                                @endif
+                                @if ($payout->erro)
+                                    <p class="mt-1 max-w-xs text-[11px] text-rose-500">{{ $payout->erro }}</p>
+                                @endif
+                            </td>
+                            <td class="px-3 py-3 text-gray-500 dark:text-gray-400">{{ $payout->autorizadoPor?->name ?? ($payout->mpesa_transaction_id ? 'M-Pesa automático' : '-') }}</td>
                             <td class="px-3 py-3 text-right">
-                                @if ($payout->status !== 'pago')
+                                @if (in_array($payout->status, ['enviado', 'verificacao', 'processando'], true))
+                                    <form method="POST" action="{{ route('admin.repasses.consultar', $payout) }}">
+                                        @csrf
+                                        <button type="submit" class="rounded-md border border-brand-500 px-3 py-1.5 text-xs font-semibold text-brand-600 hover:bg-brand-500 hover:text-white">
+                                            Consultar M-Pesa
+                                        </button>
+                                    </form>
+                                @elseif ($payout->status === 'autorizado')
                                     <form method="POST" action="{{ route('admin.repasses.pago', $payout) }}">
                                         @csrf
                                         <button type="submit" class="rounded-md border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:bg-emerald-600 hover:text-white">
                                             Marcar pago
                                         </button>
                                     </form>
-                                @else
+                                @elseif ($payout->status === 'pago')
                                     <span class="text-xs text-gray-500 dark:text-gray-400">Pago em {{ optional($payout->pago_em)->format('d/m/Y') }}</span>
+                                @else
+                                    <span class="text-xs text-rose-500">Verificar manualmente</span>
                                 @endif
                             </td>
                         </tr>
