@@ -97,6 +97,10 @@ class MpesaGateway
 
     private function normalizeResponse(mixed $response): array
     {
+        if ($response === false || $response === null || $response === '') {
+            throw new RuntimeException('O M-Pesa não devolveu uma resposta legível. O resultado da transação deve ser verificado antes de repetir o pedido.');
+        }
+
         if (is_string($response)) {
             $decoded = json_decode($response, true);
             $payload = is_array($decoded) ? $decoded : [];
@@ -111,6 +115,10 @@ class MpesaGateway
             }
         } else {
             $payload = [];
+        }
+
+        if ($payload === []) {
+            throw new RuntimeException('A resposta do M-Pesa está vazia ou não está em formato JSON válido. Verifique a transação antes de repetir o pedido.');
         }
 
         return [
