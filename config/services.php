@@ -49,6 +49,8 @@ return [
         'public_key' => env('MPESA_PUBLIC_KEY'),
         'tenant_number' => env('MPESA_TENANT_NUMBER'),
         'timeout' => (int) env('MPESA_TIMEOUT', 30),
+        'agent_id' => (int) env('MPESA_AGENT_ID', 903165),
+        'environment' => env('MPESA_ENVIRONMENT', 'production'),
     ],
 
 ];
