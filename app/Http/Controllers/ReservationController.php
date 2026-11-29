@@ -643,7 +643,7 @@ class ReservationController extends Controller
 
             $payoutResults = $this->iniciarRepassesMpesa($reservas, $gateway);
 
-            $allSent = collect($payoutResults)->every(fn (array $payout) => $payout['status'] === 'enviado');
+            $allSent = collect($payoutResults)->every(fn (array $payout) => in_array($payout['status'], ['enviado', 'pago'], true));
             $message = $allSent
                 ? 'Pagamento recebido. As transferências para as farmácias foram submetidas ao M-Pesa.'
                 : 'Pagamento recebido e reservas criadas. Algumas transferências para as farmácias precisam de verificação.';
@@ -754,8 +754,11 @@ class ReservationController extends Controller
                 );
 
                 $accepted = ($response['response_code'] ?? '') === 'INS-0';
+                $transactionStatus = strtolower(trim((string) ($response['transaction_status'] ?? '')));
+                $completed = $accepted && in_array($transactionStatus, ['completed', 'success', 'successful', 'completed successfully'], true);
                 $payout->update([
-                    'status' => $accepted ? 'enviado' : 'falhou',
+                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
+                    'pago_em' => $completed ? now() : null,
                     'mpesa_transaction_id' => $response['transaction_id'] ?: null,
                     'mpesa_conversation_id' => $response['conversation_id'] ?: null,
                     'resposta_gateway' => $response['raw'] ?? [],
@@ -767,7 +770,7 @@ class ReservationController extends Controller
                     'reserva_id' => (int) $reserva->id,
                     'pharmacy_id' => (int) $reserva->farmacia_id,
                     'payout_id' => (int) $payout->id,
-                    'status' => $accepted ? 'enviado' : 'falhou',
+                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
                     'transaction_id' => $response['transaction_id'],
                     'message' => $response['description'],
                 ];
