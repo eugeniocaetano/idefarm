@@ -602,7 +602,7 @@ class AdminController extends Controller
                         ? 'O M-Pesa informou que a transferência falhou. Verifique o registo antes de qualquer novo envio.'
                         : 'A transferência continua sem confirmação final. Consulte novamente mais tarde.')
             );
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Log::warning('Falha ao consultar estado de repasse M-Pesa.', [
                 'payout_id' => $payout->id,
                 'error' => $exception->getMessage(),
