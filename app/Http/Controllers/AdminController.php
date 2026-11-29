@@ -96,11 +96,12 @@ class AdminController extends Controller
             ->join('reserva_itens', 'reserva_itens.reserva_id', '=', 'reservas.id')
             ->selectRaw('reservas.farmacia_id')
             ->selectRaw('pharmacies.nome as pharmacy_name')
+            ->selectRaw('COALESCE(pharmacies.cidade, \'\') as pharmacy_city')
             ->selectRaw('COUNT(DISTINCT reservas.id) as total_reservas')
             ->selectRaw('SUM(reserva_itens.quantidade) as total_itens')
             ->selectRaw('SUM(reserva_itens.quantidade * reserva_itens.preco) as total_vendas')
             ->whereIn('reservas.estado', ['confirmada', 'levantada'])
-            ->groupBy('reservas.farmacia_id', 'pharmacies.nome')
+            ->groupBy('reservas.farmacia_id', 'pharmacies.nome', 'pharmacies.cidade')
             ->orderByDesc('total_vendas')
             ->paginate(7, ['*'], 'pagina_vendas');
         $historicoEstados = HistoricoEstadoFarmacia::query()
@@ -248,6 +249,26 @@ class AdminController extends Controller
         ]);
     }
 
+    public function dashboardTimelineSeries(Request $request): JsonResponse
+    {
+        $reservasPeriodo = strtolower((string) $request->query('reservas_periodo', 'month'));
+        if (! in_array($reservasPeriodo, ['week', 'month', 'year'], true)) {
+            $reservasPeriodo = 'month';
+        }
+
+        $vendasPeriodo = strtolower((string) $request->query('vendas_periodo', 'month'));
+        if (! in_array($vendasPeriodo, ['week', 'month', 'year'], true)) {
+            $vendasPeriodo = 'month';
+        }
+
+        return response()->json([
+            'reservas_periodo' => $reservasPeriodo,
+            'vendas_periodo' => $vendasPeriodo,
+            'reservas_series' => $this->buildReservationsSeries($reservasPeriodo),
+            'vendas_series' => $this->buildSalesSeries($vendasPeriodo),
+        ]);
+    }
+
     public function usuarios(): View
     {
         $recentUsers = User::query()
@@ -271,11 +292,12 @@ class AdminController extends Controller
             ->join('reserva_itens', 'reserva_itens.reserva_id', '=', 'reservas.id')
             ->selectRaw('reservas.farmacia_id')
             ->selectRaw('pharmacies.nome as pharmacy_name')
+            ->selectRaw('COALESCE(pharmacies.cidade, \'\') as pharmacy_city')
             ->selectRaw('COUNT(DISTINCT reservas.id) as total_reservas')
             ->selectRaw('SUM(reserva_itens.quantidade) as total_itens')
             ->selectRaw('SUM(reserva_itens.quantidade * reserva_itens.preco) as total_vendas')
             ->whereIn('reservas.estado', ['confirmada', 'levantada'])
-            ->groupBy('reservas.farmacia_id', 'pharmacies.nome')
+            ->groupBy('reservas.farmacia_id', 'pharmacies.nome', 'pharmacies.cidade')
             ->orderByDesc('total_vendas')
             ->paginate(10, ['*'], 'pagina_vendas');
 
@@ -387,7 +409,7 @@ class AdminController extends Controller
             ->get()
             ->keyBy('id');
 
-        $splitPorFarmacia = $splitPorFarmaciaRaw->map(function ($row) use ($feePercent, $feeMin, $farmaciasResumo) {
+        $splitPorFarmaciaResumo = $splitPorFarmaciaRaw->map(function ($row) use ($feePercent, $feeMin, $farmaciasResumo) {
             $total = (float) $row->total_bruto;
             [$taxa, $liquido] = $this->calcularSplit($total, $feePercent, $feeMin);
             $row->taxa_plataforma = $taxa;
@@ -397,10 +419,34 @@ class AdminController extends Controller
             return $row;
         });
 
+        $splitPorFarmacia = Reserva::query()
+            ->select('reservas.farmacia_id')
+            ->selectRaw('COALESCE(SUM(reserva_itens.quantidade * reserva_itens.preco), 0) as total_bruto')
+            ->leftJoin('reserva_itens', 'reserva_itens.reserva_id', '=', 'reservas.id')
+            ->whereIn('reservas.estado', ['confirmada', 'levantada'])
+            ->groupBy('reservas.farmacia_id')
+            ->orderByDesc('total_bruto')
+            ->paginate(12, ['*'], 'pagina_split_farmacias');
+
+        $farmaciasResumoPagina = Pharmacy::query()
+            ->whereIn('id', $splitPorFarmacia->pluck('farmacia_id'))
+            ->get()
+            ->keyBy('id');
+
+        $splitPorFarmacia->getCollection()->transform(function ($row) use ($feePercent, $feeMin, $farmaciasResumoPagina) {
+            $total = (float) $row->total_bruto;
+            [$taxa, $liquido] = $this->calcularSplit($total, $feePercent, $feeMin);
+            $row->taxa_plataforma = $taxa;
+            $row->total_liquido = $liquido;
+            $row->farmacia = $farmaciasResumoPagina->get($row->farmacia_id);
+
+            return $row;
+        });
+
         $totais = [
-            'bruto' => (float) $splitPorFarmacia->sum('total_bruto'),
-            'taxa' => (float) $splitPorFarmacia->sum('taxa_plataforma'),
-            'liquido' => (float) $splitPorFarmacia->sum('total_liquido'),
+            'bruto' => (float) $splitPorFarmaciaResumo->sum('total_bruto'),
+            'taxa' => (float) $splitPorFarmaciaResumo->sum('taxa_plataforma'),
+            'liquido' => (float) $splitPorFarmaciaResumo->sum('total_liquido'),
         ];
 
         return view('admin.split-pagamento', compact(

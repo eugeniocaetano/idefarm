@@ -58,12 +58,20 @@ Route::middleware(['auth', 'force_password_change', 'role:patient'])->prefix('pa
     Route::get('/buscar/sugestoes', [PatientController::class, 'searchSuggestions'])->name('search.suggestions')->middleware('permission:patient_search_medicines');
     Route::post('/perfil', [PatientController::class, 'updateProfile'])->name('profile.update')->middleware('permission:patient_manage_profile');
     Route::post('/configuracoes', [PatientController::class, 'updateSettings'])->name('settings.update')->middleware('permission:patient_manage_settings');
+    Route::get('/carrinho', [ReservationController::class, 'cart'])->name('cart.show')->middleware('permission:patient_reserve_medicines');
+    Route::post('/carrinho', [ReservationController::class, 'addToCart'])->name('cart.add')->middleware('permission:patient_reserve_medicines');
+    Route::patch('/carrinho/{cartItem}', [ReservationController::class, 'updateCartItem'])->name('cart.update')->middleware('permission:patient_reserve_medicines');
+    Route::delete('/carrinho/{cartItem}', [ReservationController::class, 'removeCartItem'])->name('cart.remove')->middleware('permission:patient_reserve_medicines');
+    Route::post('/carrinho/preparar-checkout', [ReservationController::class, 'prepareCheckout'])->name('cart.prepare_checkout')->middleware('permission:patient_reserve_medicines');
+    Route::post('/reservas/{reserva}/recomprar', [ReservationController::class, 'reorder'])->name('reservations.reorder')->middleware('permission:patient_reserve_medicines');
     Route::patch('/reservas/{reserva}/cancelar', [PatientController::class, 'cancelReservation'])->name('reservations.cancel')->middleware('permission:patient_cancel_reservations');
+    Route::get('/reservas/pagamento/mpesa', [ReservationController::class, 'mpesaPaymentPage'])->name('reservations.mpesa.page')->middleware('permission:patient_reserve_medicines');
     Route::get('/reservas/pagamento', [ReservationController::class, 'checkout'])->name('reservations.checkout')->middleware('permission:patient_reserve_medicines');
     Route::get('/reservas/{reserva}/sucesso', [ReservationController::class, 'success'])->name('reservations.success')->middleware('permission:patient_reserve_medicines');
     Route::post('/reservas/paypal/iniciar', [ReservationController::class, 'startPayPalCheckout'])->name('reservations.paypal.start')->middleware('permission:patient_reserve_medicines');
     Route::post('/reservas/paypal/criar-ordem', [ReservationController::class, 'createPayPalOrder'])->name('reservations.paypal.create_order')->middleware('permission:patient_reserve_medicines');
     Route::post('/reservas/paypal/capturar-ordem', [ReservationController::class, 'capturePayPalOrder'])->name('reservations.paypal.capture_order')->middleware('permission:patient_reserve_medicines');
+    Route::post('/reservas/mpesa/pagar', [ReservationController::class, 'pagarMpesa'])->name('reservations.mpesa.pay')->middleware('permission:patient_reserve_medicines');
     Route::post('/reservas', [ReservationController::class, 'store'])->name('reservations.store')->middleware('permission:patient_reserve_medicines');
 });
 
@@ -90,6 +98,7 @@ Route::middleware(['auth', 'force_password_change', 'role:pharmacy'])->prefix('f
 
 Route::middleware(['auth', 'force_password_change', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/painel', [AdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/painel/series-temporais', [AdminController::class, 'dashboardTimelineSeries'])->name('dashboard.timeline_series');
     Route::get('/pesquisa', [AdminController::class, 'globalSearch'])->name('search');
     Route::get('/pesquisa/sugestoes', [AdminController::class, 'searchSuggestions'])->name('search.suggestions');
     Route::get('/farmacias', [AdminController::class, 'farmacias'])->name('farmacias');

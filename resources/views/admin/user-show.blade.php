@@ -134,7 +134,26 @@
     @endif
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Histórico de reservas do paciente</h2>
+        <div class="space-y-3">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Histórico de reservas do paciente</h2>
+            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="admin-user-patient-reservations-table">
+                <div class="relative">
+                    <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text"
+                           data-table-search
+                           placeholder="Pesquisar reserva ou farmácia"
+                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                </div>
+                <select data-table-filter data-filter-key="status"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Todos os estados</option>
+                    <option value="pendente">Pendente</option>
+                    <option value="confirmada">Confirmada</option>
+                    <option value="levantada">Levantada</option>
+                    <option value="cancelada">Cancelada</option>
+                </select>
+            </div>
+        </div>
         <div class="mt-4 grid gap-4 md:grid-cols-2">
             <div class="rounded-xl border border-gray-200 p-4 shadow-theme-xs dark:border-gray-800">
                 <small class="text-gray-500 dark:text-gray-400">Total de reservas</small>
@@ -150,7 +169,7 @@
             <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Sem reservas como paciente.</p>
         @else
             <div class="mt-4 overflow-x-auto">
-                <table class="w-full text-sm">
+                <table class="w-full text-sm" id="admin-user-patient-reservations-table">
                     <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
                         <tr>
                             <th class="px-3 py-2">Reserva</th>
@@ -161,7 +180,7 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                         @foreach ($reservasRecentesPaciente as $reservaPaciente)
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-status="{{ strtolower((string) $reservaPaciente->estado) }}">
                                 <td class="px-3 py-2 text-gray-700 dark:text-gray-200">#{{ $reservaPaciente->farmacia_reserva_id ?: $reservaPaciente->id }}</td>
                                 <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ $reservaPaciente->farmacia?->nome ?: 'N/A' }}</td>
                                 <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ ucfirst((string) $reservaPaciente->estado) }}</td>
@@ -176,12 +195,31 @@
 
     @if ($farmaciaPrincipal)
         <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Últimas reservas da farmácia</h2>
+            <div class="space-y-3">
+                <h2 class="text-lg font-bold text-gray-800 dark:text-white">Últimas reservas da farmácia</h2>
+                <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="admin-user-pharmacy-reservations-table">
+                    <div class="relative">
+                        <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        <input type="text"
+                               data-table-search
+                               placeholder="Pesquisar reserva ou paciente"
+                               class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    </div>
+                    <select data-table-filter data-filter-key="status"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                        <option value="">Todos os estados</option>
+                        <option value="pendente">Pendente</option>
+                        <option value="confirmada">Confirmada</option>
+                        <option value="levantada">Levantada</option>
+                        <option value="cancelada">Cancelada</option>
+                    </select>
+                </div>
+            </div>
             @if ($reservasRecentesFarmacia->isEmpty())
                 <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Sem reservas recebidas para esta farmácia.</p>
             @else
                 <div class="mt-4 overflow-x-auto">
-                    <table class="w-full text-sm">
+                    <table class="w-full text-sm" id="admin-user-pharmacy-reservations-table">
                         <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
                             <tr>
                                 <th class="px-3 py-2">Reserva</th>
@@ -192,7 +230,7 @@
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach ($reservasRecentesFarmacia as $reservaFarmacia)
-                                <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                                <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-status="{{ strtolower((string) $reservaFarmacia->estado) }}">
                                     <td class="px-3 py-2 text-gray-700 dark:text-gray-200">#{{ $reservaFarmacia->farmacia_reserva_id ?: $reservaFarmacia->id }}</td>
                                     <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ $reservaFarmacia->paciente?->name ?: 'N/A' }}</td>
                                     <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ ucfirst((string) $reservaFarmacia->estado) }}</td>

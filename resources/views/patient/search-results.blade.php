@@ -281,7 +281,7 @@
     const inputBuscaPaciente = document.getElementById('query');
     const formBuscaPaciente = document.getElementById('formBuscaPaciente');
     const caixaSugestoes = document.getElementById('patient-search-suggestions');
-    const rotaSugestoes = @json(route('patient.search.suggestions'));
+    const rotaSugestoes = "{{ route('patient.search.suggestions') }}";
     let temporizadorSugestoes = null;
     let requisicaoSugestoes = null;
 

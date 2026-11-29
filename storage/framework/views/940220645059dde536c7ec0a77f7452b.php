@@ -173,7 +173,10 @@
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             <?php $__currentLoopData = $results; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                <tr class="hover:bg-gray-50 transition">
+                                <tr class="hover:bg-gray-50 transition"
+                                    data-result-row
+                                    data-price="<?php echo e((float) $item['preco']); ?>"
+                                    data-distance="<?php echo e($item['distance_km'] !== null ? (float) $item['distance_km'] : ''); ?>">
                                     <td class="py-4 pr-4">
                                         <div class="font-semibold"><?php echo e($item['pharmacy_name']); ?></div>
                                         <div class="text-xs text-gray-500"><?php echo e($item['address']); ?></div>
@@ -279,7 +282,7 @@
     const inputBuscaPaciente = document.getElementById('query');
     const formBuscaPaciente = document.getElementById('formBuscaPaciente');
     const caixaSugestoes = document.getElementById('patient-search-suggestions');
-    const rotaSugestoes = <?php echo json_encode(route('patient.search.suggestions'), 15, 512) ?>;
+    const rotaSugestoes = "<?php echo e(route('patient.search.suggestions')); ?>";
     let temporizadorSugestoes = null;
     let requisicaoSugestoes = null;
 
@@ -439,6 +442,46 @@
             },
         );
     }
+
+    const tableRows = Array.from(document.querySelectorAll('[data-result-row]'));
+    const maxDistanceLive = document.getElementById('max_distance_km');
+    const maxPriceLive = document.getElementById('max_price');
+
+    const parseNumber = (value) => {
+        const normalized = String(value ?? '').trim().replace(',', '.');
+        if (normalized === '') {
+            return null;
+        }
+
+        const n = Number(normalized);
+        return Number.isFinite(n) ? n : null;
+    };
+
+    const applyLiveResultFilters = () => {
+        const maxDistance = parseNumber(maxDistanceLive?.value);
+        const maxPrice = parseNumber(maxPriceLive?.value);
+
+        tableRows.forEach((row) => {
+            const price = parseNumber(row.getAttribute('data-price'));
+            const distance = parseNumber(row.getAttribute('data-distance'));
+            let visible = true;
+
+            if (maxPrice !== null && (price === null || price > maxPrice)) {
+                visible = false;
+            }
+            if (visible && maxDistance !== null) {
+                if (distance === null || distance > maxDistance) {
+                    visible = false;
+                }
+            }
+
+            row.classList.toggle('hidden', !visible);
+        });
+    };
+
+    maxDistanceLive?.addEventListener('input', applyLiveResultFilters);
+    maxPriceLive?.addEventListener('input', applyLiveResultFilters);
+    applyLiveResultFilters();
 </script>
 
 <?php if(!empty($resultsForMap)): ?>
@@ -492,4 +535,5 @@
 </script>
 <?php endif; ?>
 <?php $__env->stopPush(); ?>
+
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\patient\search-results.blade.php ENDPATH**/ ?>

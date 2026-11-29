@@ -1,72 +1,123 @@
+﻿
+
 <?php $__env->startSection('title', 'IdeFarm | Controle de Acesso'); ?>
-<?php $__env->startSection('navbar_avatar_menu', '1'); ?>
-<?php $__env->startSection('hide_footer', '1'); ?>
 
 <?php $__env->startSection('content'); ?>
-<section class="painel-dashboard">
-    <div class="painel-hero">
-        <p class="painel-hero-kicker">Administrador</p>
-        <h1 class="painel-hero-title">Controle de Acesso</h1>
-        <p class="painel-hero-subtitle">Atribuição de papéis e permissões de todo o sistema por usuário.</p>
-        <div class="mt-4">
+<?php
+    $usuariosAcesso = $admins ?? $usuarios ?? collect();
+?>
+
+<div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Administrador</p>
+            <h1 class="mt-1 text-2xl font-bold text-gray-800 dark:text-white">Controle de Acesso</h1>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Atribuição de papéis e permissões de todo o sistema.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button id="admin-access-export"
+                    type="button"
+                    class="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-theme-xs hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+                Exportar CSV
+            </button>
             <a href="<?php echo e(route('admin.dashboard')); ?>"
-               class="inline-flex items-center justify-center border border-white/60 bg-white/20 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-white/30 transition">
+               class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600">
                 Voltar ao painel
             </a>
         </div>
     </div>
 
-    <section class="painel-card p-6">
-        <h2 class="text-lg font-bold text-ideBlueDark mb-4">Resumo por perfil</h2>
-        <div class="grid md:grid-cols-3 gap-4 mb-6">
-            <div class="metric-box p-4"><small class="text-gray-500">Administradores</small><h3 class="text-2xl font-bold"><?php echo e((int) ($countsByRole['administradores'] ?? 0)); ?></h3></div>
-            <div class="metric-box p-4"><small class="text-gray-500">Farmácias</small><h3 class="text-2xl font-bold"><?php echo e((int) ($countsByRole['farmacias'] ?? 0)); ?></h3></div>
-            <div class="metric-box p-4"><small class="text-gray-500">Pacientes</small><h3 class="text-2xl font-bold"><?php echo e((int) ($countsByRole['pacientes'] ?? 0)); ?></h3></div>
+    <section class="grid gap-4 md:grid-cols-3">
+        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Administradores</p>
+            <h3 class="mt-2 text-2xl font-bold text-gray-800 dark:text-white"><?php echo e((int) ($countsByRole['administradores'] ?? 0)); ?></h3>
+        </div>
+        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Farmácias</p>
+            <h3 class="mt-2 text-2xl font-bold text-gray-800 dark:text-white"><?php echo e((int) ($countsByRole['farmacias'] ?? 0)); ?></h3>
+        </div>
+        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Pacientes</p>
+            <h3 class="mt-2 text-2xl font-bold text-gray-800 dark:text-white"><?php echo e((int) ($countsByRole['pacientes'] ?? 0)); ?></h3>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800 dark:text-white">Gerir acessos</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Administradores possuem todos os privilégios automaticamente.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="relative">
+                    <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input id="admin-access-search" type="text" placeholder="Pesquisar por nome ou email"
+                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                </div>
+                <select id="admin-access-role"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Todos os papéis</option>
+                    <option value="admin">Administrador</option>
+                    <option value="pharmacy">Farmácia</option>
+                    <option value="patient">Paciente</option>
+                </select>
+                <select id="admin-access-status"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Todos os estados</option>
+                    <option value="ativo">Ativo</option>
+                    <option value="inativo">Inativo</option>
+                </select>
+            </div>
         </div>
 
-        <h3 class="font-semibold text-ideBlueDark mb-2">Gerir acessos dos usuários</h3>
-        <p class="text-xs text-gray-500 mb-3">Administrador possui todos os privilégios automaticamente.</p>
+        <div class="mt-4 text-xs text-gray-500 dark:text-gray-400">
+            Mostrando <span id="admin-access-count" class="font-semibold text-gray-700 dark:text-gray-200"><?php echo e($usuariosAcesso->count()); ?></span>
+            de <span class="font-semibold text-gray-700 dark:text-gray-200"><?php echo e($usuariosAcesso->count()); ?></span> usuários.
+        </div>
 
-        <?php
-            $usuariosAcesso = $admins ?? $usuarios ?? collect();
-        ?>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-y border-gray-200 text-left text-gray-600">
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-sm" id="admin-access-table">
+                <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
                     <tr>
                         <th class="px-3 py-3">Usuário</th>
                         <th class="px-3 py-3">Papel</th>
                         <th class="px-3 py-3">Estado</th>
-                        <th class="px-3 py-3">Permissões do sistema</th>
+                        <th class="px-3 py-3">Permissões</th>
                         <th class="px-3 py-3 text-right">Ação</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100">
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     <?php $__empty_1 = true; $__currentLoopData = $usuariosAcesso; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $usuario): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__empty_1 = false; ?>
                         <?php
                             $permissoesUsuario = is_array($usuario->permissions ?? null) ? $usuario->permissions : [];
                             $papelUsuario = strtolower((string) ($usuario->role ?? ''));
-                            $ehAdmin = in_array($papelUsuario, ['admin', 'administrador'], true);
+                            $papelUsuario = match ($papelUsuario) {
+                                'administrador' => 'admin',
+                                'farmacia' => 'pharmacy',
+                                'paciente' => 'patient',
+                                default => $papelUsuario,
+                            };
+                            $ehAdmin = $papelUsuario === 'admin';
                             $idFormulario = 'form-acesso-' . $usuario->id;
+                            $estadoUsuario = (bool) ($usuario->is_active ?? true) ? 'ativo' : 'inativo';
                         ?>
 
-                        <tr class="js-acesso-row" data-form-id="<?php echo e($idFormulario); ?>">
+                        <tr class="js-acesso-row" data-form-id="<?php echo e($idFormulario); ?>" data-role="<?php echo e($papelUsuario); ?>" data-status="<?php echo e($estadoUsuario); ?>">
                             <td class="px-3 py-3 align-top">
-                                <a href="<?php echo e(route('admin.users.show', $usuario)); ?>" class="font-semibold text-ideBlue hover:underline">
+                                <a href="<?php echo e(route('admin.users.show', $usuario)); ?>" class="font-semibold text-brand-500 hover:underline">
                                     <?php echo e($usuario->name); ?>
 
                                 </a>
-                                <p class="text-xs text-gray-500"><?php echo e($usuario->email); ?></p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400"><?php echo e($usuario->email); ?></p>
                             </td>
 
                             <td class="px-3 py-3 align-top">
                                 <select name="role"
                                         form="<?php echo e($idFormulario); ?>"
-                                        class="w-full border border-gray-300 rounded-md px-2 py-1 js-seletor-papel">
-                                    <option value="admin" <?php if(in_array(strtolower((string) ($usuario->role ?? '')), ['admin', 'administrador'], true)): echo 'selected'; endif; ?>>Admin</option>
-                                    <option value="pharmacy" <?php if(in_array(strtolower((string) ($usuario->role ?? '')), ['pharmacy', 'farmacia'], true)): echo 'selected'; endif; ?>>Farmácia</option>
-                                    <option value="patient" <?php if(in_array(strtolower((string) ($usuario->role ?? '')), ['patient', 'paciente'], true)): echo 'selected'; endif; ?>>Paciente</option>
+                                        class="w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-sm text-gray-700 shadow-theme-xs js-seletor-papel dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                                    <option value="admin" <?php if($papelUsuario === 'admin'): echo 'selected'; endif; ?>>Admin</option>
+                                    <option value="pharmacy" <?php if($papelUsuario === 'pharmacy'): echo 'selected'; endif; ?>>Farmácia</option>
+                                    <option value="patient" <?php if($papelUsuario === 'patient'): echo 'selected'; endif; ?>>Paciente</option>
                                 </select>
                             </td>
 
@@ -78,34 +129,39 @@
                                            value="1"
                                            form="<?php echo e($idFormulario); ?>"
                                            <?php if((bool) ($usuario->is_active ?? true)): echo 'checked'; endif; ?>
-                                           class="h-4 w-4 text-ideBlue rounded border-gray-300">
-                                    <span><?php echo e((bool) ($usuario->is_active ?? true) ? 'Ativo' : 'Inativo'); ?></span>
+                                           class="h-4 w-4 rounded border-gray-300 text-brand-500 dark:border-gray-700">
+                                    <span class="text-sm text-gray-700 dark:text-gray-200"><?php echo e($estadoUsuario === 'ativo' ? 'Ativo' : 'Inativo'); ?></span>
                                 </label>
                             </td>
 
                             <td class="px-3 py-3 align-top">
-                                <p class="text-xs font-semibold text-green-700 js-admin-acesso-total <?php echo e($ehAdmin ? '' : 'hidden'); ?>">Acesso total ao sistema</p>
-                                <div class="grid gap-1 js-lista-permissoes <?php echo e($ehAdmin ? 'hidden' : ''); ?>">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-xs font-semibold text-emerald-600 js-admin-acesso-total <?php echo e($ehAdmin ? '' : 'hidden'); ?>">Acesso total ao sistema</p>
+                                    <button type="button" class="text-xs text-brand-500 hover:underline js-toggle-permissions" data-expanded="1">
+                                        Ocultar permissões
+                                    </button>
+                                </div>
+                                <div class="mt-2 grid gap-1 js-lista-permissoes js-permissions-body <?php echo e($ehAdmin ? 'hidden' : ''); ?>">
                                     <?php $__currentLoopData = ($permissoesSistema ?? []); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $codigoPermissao => $rotuloPermissao): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                                         <?php
                                             $escopoPermissao = str_starts_with($codigoPermissao, 'patient_')
                                                 ? 'patient'
                                                 : (str_starts_with($codigoPermissao, 'pharmacy_') ? 'pharmacy' : 'admin');
 
-                                            $mostrarPermissao = ($papelUsuario === 'patient' || $papelUsuario === 'paciente')
+                                            $mostrarPermissao = ($papelUsuario === 'patient')
                                                 ? $escopoPermissao === 'patient'
-                                                : (($papelUsuario === 'pharmacy' || $papelUsuario === 'farmacia')
+                                                : ($papelUsuario === 'pharmacy'
                                                     ? $escopoPermissao === 'pharmacy'
                                                     : false);
                                         ?>
 
-                                        <label class="inline-flex items-center gap-2 text-xs <?php echo e($mostrarPermissao ? '' : 'hidden'); ?>">
+                                        <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 <?php echo e($mostrarPermissao ? '' : 'hidden'); ?>">
                                             <input type="checkbox"
                                                    name="permissions[]"
                                                    value="<?php echo e($codigoPermissao); ?>"
                                                    form="<?php echo e($idFormulario); ?>"
                                                    <?php if(in_array($codigoPermissao, $permissoesUsuario, true)): echo 'checked'; endif; ?>
-                                                   class="h-3.5 w-3.5 js-checkbox-permissao"
+                                                   class="h-3.5 w-3.5 rounded border-gray-300 text-brand-500 js-checkbox-permissao dark:border-gray-700"
                                                    data-escopo-permissao="<?php echo e($escopoPermissao); ?>"
                                                    <?php if(! $mostrarPermissao): echo 'disabled'; endif; ?>>
                                             <?php echo e($rotuloPermissao); ?>
@@ -125,14 +181,14 @@
 
                                 <button type="submit"
                                         form="<?php echo e($idFormulario); ?>"
-                                        class="bg-ideBlue text-white px-3 py-1.5 rounded-md text-xs hover:bg-ideBlueDark transition">
+                                        class="rounded-md bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600">
                                     Atualizar acesso
                                 </button>
                             </td>
                         </tr>
                     <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): ?>
                         <tr>
-                            <td colspan="5" class="px-3 py-8 text-center text-sm text-gray-500">
+                            <td colspan="5" class="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                 Nenhum usuário encontrado para controle de acesso.
                             </td>
                         </tr>
@@ -141,7 +197,7 @@
             </table>
         </div>
     </section>
-</section>
+</div>
 <?php $__env->stopSection(); ?>
 
 <?php $__env->startPush('scripts'); ?>
@@ -194,7 +250,88 @@
             }
             atualizarPermissoesPorLinha(linha);
         });
+
+        const searchInput = document.getElementById('admin-access-search');
+        const roleFilter = document.getElementById('admin-access-role');
+        const statusFilter = document.getElementById('admin-access-status');
+        const rows = Array.from(document.querySelectorAll('.js-acesso-row'));
+        const countNode = document.getElementById('admin-access-count');
+
+        const normalize = (value) => String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+        const applyFilters = () => {
+            const searchTerm = normalize(searchInput ? searchInput.value : '');
+            const roleValue = normalize(roleFilter ? roleFilter.value : '');
+            const statusValue = normalize(statusFilter ? statusFilter.value : '');
+            let visibleCount = 0;
+
+            rows.forEach((row) => {
+                const name = normalize(row.querySelector('a')?.textContent || '');
+                const email = normalize(row.querySelector('p')?.textContent || '');
+                const role = normalize(row.dataset.role || '');
+                const status = normalize(row.dataset.status || '');
+
+                const matchSearch = !searchTerm || name.includes(searchTerm) || email.includes(searchTerm);
+                const matchRole = !roleValue || role === roleValue;
+                const matchStatus = !statusValue || status === statusValue;
+
+                const shouldShow = matchSearch && matchRole && matchStatus;
+                row.classList.toggle('hidden', !shouldShow);
+                if (shouldShow) visibleCount += 1;
+            });
+
+            if (countNode) countNode.textContent = String(visibleCount);
+        };
+
+        [searchInput, roleFilter, statusFilter].forEach((el) => {
+            if (!el) return;
+            el.addEventListener('input', applyFilters);
+            el.addEventListener('change', applyFilters);
+        });
+        applyFilters();
+
+        document.querySelectorAll('.js-toggle-permissions').forEach((button) => {
+            button.addEventListener('click', () => {
+                const row = button.closest('tr');
+                if (!row) return;
+                const body = row.querySelector('.js-permissions-body');
+                if (!body) return;
+
+                const expanded = button.dataset.expanded === '1';
+                body.classList.toggle('hidden', expanded);
+                button.dataset.expanded = expanded ? '0' : '1';
+                button.textContent = expanded ? 'Mostrar permissões' : 'Ocultar permissões';
+            });
+        });
+
+        const exportBtn = document.getElementById('admin-access-export');
+        if (exportBtn) {
+            exportBtn.addEventListener('click', () => {
+                const headers = ['Nome', 'Email', 'Perfil', 'Estado'];
+                const lines = [headers.join(';')];
+
+                rows.forEach((row) => {
+                    if (row.classList.contains('hidden')) return;
+                    const name = row.querySelector('a')?.textContent?.trim() || '';
+                    const email = row.querySelector('p')?.textContent?.trim() || '';
+                    const role = row.dataset.role || '';
+                    const status = row.dataset.status || '';
+                    lines.push([name, email, role, status].join(';'));
+                });
+
+                const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `idefarm-acessos-${new Date().toISOString().slice(0, 10)}.csv`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            });
+        }
     })();
 </script>
 <?php $__env->stopPush(); ?>
-<?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\admin\access-control.blade.php ENDPATH**/ ?>
+
+<?php echo $__env->make('layouts.admin', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\admin\access-control.blade.php ENDPATH**/ ?>

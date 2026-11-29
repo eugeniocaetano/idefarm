@@ -9,7 +9,7 @@
 @section('content')
 <div class="space-y-6">
             <section class="paper-card paper-pane" data-aos="fade-up">
-                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div class="space-y-3">
                     <h2 class="paper-section-title">Reservas recebidas</h2>
                     <div class="flex flex-wrap items-center gap-2" data-pharmacy-table-filter data-table-id="pharmacy-reservations-table">
                         <div class="relative">

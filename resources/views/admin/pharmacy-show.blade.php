@@ -143,12 +143,29 @@
     </section>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Catálogo de fármacos</h2>
+        <div class="space-y-3">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Catálogo de fármacos</h2>
+            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="admin-pharmacy-catalog-table">
+                <div class="relative">
+                    <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text"
+                           data-table-search
+                           placeholder="Pesquisar fármaco ou categoria"
+                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                </div>
+                <select data-table-filter data-filter-key="visible"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Visibilidade: todas</option>
+                    <option value="sim">Visíveis</option>
+                    <option value="nao">Ocultas</option>
+                </select>
+            </div>
+        </div>
         @if ($medicines->isEmpty())
             <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Sem fármacos cadastrados.</p>
         @else
             <div class="mt-4 overflow-x-auto">
-                <table class="w-full text-sm">
+                <table class="w-full text-sm" id="admin-pharmacy-catalog-table">
                     <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
                         <tr>
                             <th class="px-3 py-3">Fármaco</th>
@@ -160,7 +177,7 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                         @foreach ($medicines as $medicine)
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-visible="{{ (bool) $medicine->pivot->ativo ? 'sim' : 'nao' }}">
                                 <td class="px-3 py-3 text-gray-700 dark:text-gray-200">{{ $medicine->nome ?: $medicine->name }}</td>
                                 <td class="px-3 py-3 text-gray-600 dark:text-gray-300">{{ $medicine->categoria?->nome ?: 'N/A' }}</td>
                                 <td class="px-3 py-3 text-gray-600 dark:text-gray-300">MZN {{ number_format((float) $medicine->pivot->preco, 2, ',', '.') }}</td>
@@ -175,12 +192,31 @@
     </section>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Últimas reservas</h2>
+        <div class="space-y-3">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Últimas reservas</h2>
+            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="admin-pharmacy-reservations-table">
+                <div class="relative">
+                    <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text"
+                           data-table-search
+                           placeholder="Pesquisar reserva ou paciente"
+                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                </div>
+                <select data-table-filter data-filter-key="status"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Todos os estados</option>
+                    <option value="pendente">Pendente</option>
+                    <option value="confirmada">Confirmada</option>
+                    <option value="levantada">Levantada</option>
+                    <option value="cancelada">Cancelada</option>
+                </select>
+            </div>
+        </div>
         @if ($reservas->isEmpty())
             <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Sem reservas registradas.</p>
         @else
             <div class="mt-4 overflow-x-auto">
-                <table class="w-full text-sm">
+                <table class="w-full text-sm" id="admin-pharmacy-reservations-table">
                     <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
                         <tr>
                             <th class="px-3 py-3">Reserva</th>
@@ -193,7 +229,7 @@
                     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                         @foreach ($reservas as $reserva)
                             @php($total = $reserva->itens->sum(fn ($item) => (float) $item->preco * (int) $item->quantidade))
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-status="{{ strtolower((string) $reserva->estado) }}">
                                 <td class="px-3 py-3 text-gray-700 dark:text-gray-200">#{{ $reserva->farmacia_reserva_id ?: $reserva->id }}</td>
                                 <td class="px-3 py-3 text-gray-600 dark:text-gray-300">{{ $reserva->paciente?->name ?: 'N/A' }}</td>
                                 <td class="px-3 py-3 text-gray-600 dark:text-gray-300">{{ ucfirst((string) $reserva->estado) }}</td>

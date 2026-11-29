@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="space-y-6">
-    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="space-y-3">
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Sistema</p>
             <h1 class="mt-1 text-2xl font-bold text-gray-800 dark:text-white">Logs de Atividade</h1>
@@ -19,11 +19,11 @@
                        class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
             </div>
             <select id="admin-log-filter"
-                    class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900 dark:text-white"
-                    onchange="window.location.href='{{ route('admin.logs') }}?evento=' + encodeURIComponent(this.value)">
+                    data-table-filter data-filter-key="event"
+                    class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                 <option value="">Todos os eventos</option>
                 @foreach ($eventos as $evento)
-                    <option value="{{ $evento }}" @selected($eventFilter === $evento)>{{ $evento }}</option>
+                    <option value="{{ strtolower((string) $evento) }}" @selected(strtolower((string) $eventFilter) === strtolower((string) $evento))>{{ $evento }}</option>
                 @endforeach
             </select>
         </div>
@@ -43,7 +43,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @forelse ($logs as $log)
-                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-event="{{ strtolower((string) $log->event) }}">
                             <td class="px-3 py-3 text-gray-500 dark:text-gray-400">{{ $log->created_at?->format('d/m/Y H:i') }}</td>
                             <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">{{ $log->event }}</td>
                             <td class="px-3 py-3 text-gray-700 dark:text-gray-200">{{ $log->description }}</td>

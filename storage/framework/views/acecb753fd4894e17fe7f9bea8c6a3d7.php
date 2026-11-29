@@ -1,471 +1,126 @@
 ﻿
 
 <?php $__env->startSection('title', 'IdeFarm | Painel Administrativo'); ?>
-<?php $__env->startSection('navbar_avatar_menu', '1'); ?>
-<?php $__env->startSection('hide_footer', '1'); ?>
 
 <?php $__env->startSection('content'); ?>
 <?php
     $painelCompacto = !empty($adminSettings['painel_compacto']);
+    $farmaciasAprovadas = max(0, (int) ($stats['pharmacies_total'] ?? 0) - (int) ($stats['pharmacies_pending'] ?? 0) - (int) ($stats['pharmacies_blocked'] ?? 0));
+    $resumoReservas = $reservationStats ?? [];
+    $totalVendasConfirmadas = (float) ($resumoReservas['total_vendas'] ?? 0);
+    $reservasPagas = (int) ($resumoReservas['confirmadas'] ?? 0) + (int) ($resumoReservas['levantadas'] ?? 0);
+    $ticketMedio = $reservasPagas > 0 ? ($totalVendasConfirmadas / $reservasPagas) : 0;
 ?>
-<section class="painel-dashboard">
-    <div class="painel-hero" data-aos="fade-up">
-        <p class="painel-hero-kicker">Administração</p>
-        <h1 class="painel-hero-title">Painel Administrativo</h1>
-        <p class="painel-hero-subtitle">Controle operacional, aprovações e monitoramento da plataforma.</p>
-    </div>
 
-    <div class="grid md:grid-cols-3 gap-4" data-aos="fade-up">
-        <a href="<?php echo e(route('admin.saude')); ?>" class="painel-card p-5 hover:bg-gray-50 transition">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ideBlue">Governança</p>
-            <h2 class="text-lg font-bold text-ideBlueDark mt-1">Saúde do sistema</h2>
-            <p class="text-sm text-gray-600 mt-1">Monitore qualidade de dados, pendências e inconsistências.</p>
-        </a>
-        <a href="<?php echo e(route('admin.comunicados')); ?>" class="painel-card p-5 hover:bg-gray-50 transition">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ideBlue">Comunicação</p>
-            <h2 class="text-lg font-bold text-ideBlueDark mt-1">Comunicados da plataforma</h2>
-            <p class="text-sm text-gray-600 mt-1">Publique avisos institucionais visíveis na página inicial.</p>
-        </a>
-        <a href="<?php echo e(route('admin.access_control')); ?>" class="painel-card p-5 hover:bg-gray-50 transition">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ideBlue">Segurança</p>
-            <h2 class="text-lg font-bold text-ideBlueDark mt-1">Controle de acesso</h2>
-            <p class="text-sm text-gray-600 mt-1">Atribua papéis e permissões para definir o que cada usuário pode fazer no sistema.</p>
-        </a>
-    </div>
+<div class="grid grid-cols-12 gap-4 md:gap-6">
+    <?php echo $__env->make('admin.ds', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?> 
+</div>
 
-    <div class="painel-card <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <h2 class="text-lg font-bold text-ideBlueDark mb-3">Indicadores do painel</h2>
-        <canvas id="adminStatsChart" height="110"></canvas>
-        <p class="text-xs text-gray-500 mt-2">Total de usuários: <strong><?php echo e((int) ($stats['users_total'] ?? 0)); ?></strong></p>
-        <p class="text-xs text-gray-500 mt-1">Notificações pendentes: <span id="admin-pending-notifications-count"><?php echo e($unreadNotifications); ?></span></p>
-    </div>
-
-    <div class="flex flex-wrap gap-2">
-        <button type="button" class="admin-tab px-4 py-2.5 rounded-lg bg-ideBlueDark text-white" data-target="admin-overview">Visão geral</button>
-        <button type="button" class="admin-tab px-4 py-2.5 rounded-lg border border-gray-200 hover:bg-gray-50" data-target="admin-pharmacies">Farmácias</button>
-        <button type="button" class="admin-tab px-4 py-2.5 rounded-lg border border-gray-200 hover:bg-gray-50" data-target="admin-users">Usuários</button>
-        <button type="button" class="admin-tab px-4 py-2.5 rounded-lg border border-gray-200 hover:bg-gray-50" data-target="admin-history">Auditoria</button>
-        <button type="button" class="admin-tab px-4 py-2.5 rounded-lg border border-gray-200 hover:bg-gray-50" data-target="admin-sales">Relatório de vendas</button>
-    </div>
-
-    <section id="admin-overview" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <div class="grid md:grid-cols-3 gap-4">
-            <div class="metric-box p-4">
-                <small class="text-gray-500">Farmácias aprovadas</small>
-                <h3 class="text-2xl font-bold"><?php echo e(max(0, (int) ($stats['pharmacies_total'] ?? 0) - (int) ($stats['pharmacies_pending'] ?? 0) - (int) ($stats['pharmacies_blocked'] ?? 0))); ?></h3>
+<section class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+    <article class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800 dark:text-white">Reservas ao longo do tempo</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Evolução temporal das reservas feitas pelos pacientes.</p>
             </div>
-            <div class="metric-box p-4">
-                <small class="text-gray-500">Farmácias pendentes</small>
-                <h3 class="text-2xl font-bold text-amber-600"><?php echo e((int) ($stats['pharmacies_pending'] ?? 0)); ?></h3>
-            </div>
-            <div class="metric-box p-4">
-                <small class="text-gray-500">Farmácias bloqueadas</small>
-                <h3 class="text-2xl font-bold text-red-600"><?php echo e((int) ($stats['pharmacies_blocked'] ?? 0)); ?></h3>
-            </div>
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-4 mt-4">
-            <div class="painel-card p-4">
-                <h3 class="font-bold text-ideBlueDark mb-3">Top farmácias por venda</h3>
-                <?php
-                    $topFarmaciasVenda = ($salesByPharmacy ?? collect())->take(5);
-                ?>
-                <?php if($topFarmaciasVenda->isEmpty()): ?>
-                    <p class="text-sm text-gray-600">Sem vendas registradas.</p>
-                <?php else: ?>
-                    <ul class="space-y-2 text-sm">
-                        <?php $__currentLoopData = $topFarmaciasVenda; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $linhaVenda): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                            <li class="flex items-center justify-between gap-2">
-                                <a href="<?php echo e(route('admin.pharmacies.show', $linhaVenda->farmacia_id)); ?>" class="text-ideBlue hover:underline">
-                                    <?php echo e($linhaVenda->pharmacy_name); ?>
-
-                                </a>
-                                <span class="font-semibold text-ideBlueDark">MZN <?php echo e(number_format((float) $linhaVenda->total_vendas, 2, ',', '.')); ?></span>
-                            </li>
-                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
-
-            <div class="painel-card p-4">
-                <h3 class="font-bold text-ideBlueDark mb-3">Últimas auditorias</h3>
-                <?php
-                    $ultimasAuditorias = ($historicoEstados ?? collect())->take(5);
-                ?>
-                <?php if($ultimasAuditorias->isEmpty()): ?>
-                    <p class="text-sm text-gray-600">Sem auditorias recentes.</p>
-                <?php else: ?>
-                    <ul class="space-y-2 text-sm">
-                        <?php $__currentLoopData = $ultimasAuditorias; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $auditoria): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                            <li class="border border-gray-200 rounded-lg px-3 py-2">
-                                <p class="font-semibold"><?php echo e($auditoria->farmacia?->nome ?: 'Farmácia'); ?></p>
-                                <p class="text-xs text-gray-600">
-                                    <?php echo e($auditoria->estado_anterior ?: '-'); ?> -> <?php echo e($auditoria->estado_novo); ?>
-
-                                    | <?php echo e($auditoria->created_at?->format('d/m/Y H:i')); ?>
-
-                                </p>
-                            </li>
-                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
-        </div>
-
-    </section>
-
-    <section id="admin-pharmacies" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <h3 class="text-lg font-bold mb-4 text-ideBlueDark">Farmácias cadastradas</h3>
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-y border-gray-200 text-left text-gray-600">
-                    <tr>
-                        <th class="px-3 py-3">Nome</th>
-                        <th class="px-3 py-3">Localização</th>
-                        <th class="px-3 py-3">Gestor</th>
-                        <th class="px-3 py-3">Cadastro</th>
-                        <th class="px-3 py-3">Estado</th>
-                        <th class="px-3 py-3 text-right">Ação</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                <?php $__currentLoopData = $pharmacies; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $pharmacy): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <?php
-                        $estado = strtolower((string) $pharmacy->estado);
-                        $cadastroRaw = $pharmacy->criado_em ?? $pharmacy->created_at;
-                        $cadastroFormatado = 'N/A';
-
-                        if ($cadastroRaw instanceof \Carbon\CarbonInterface) {
-                            $cadastroFormatado = $cadastroRaw->format('d/m/Y');
-                        } elseif (is_string($cadastroRaw) && trim($cadastroRaw) !== '') {
-                            try {
-                                $cadastroFormatado = \Illuminate\Support\Carbon::parse($cadastroRaw)->format('d/m/Y');
-                            } catch (\Throwable $e) {
-                                $cadastroFormatado = 'N/A';
-                            }
-                        }
-                    ?>
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-3 py-3 font-semibold">
-                            <a href="<?php echo e(route('admin.pharmacies.show', $pharmacy)); ?>" class="text-ideBlue hover:underline">
-                                <?php echo e($pharmacy->nome); ?>
-
-                            </a>
-                        </td>
-                        <td class="px-3 py-3">
-                            <?php echo e($pharmacy->cidade ?: 'N/A'); ?><?php if(!empty($pharmacy->provincia)): ?>, <?php echo e($pharmacy->provincia); ?><?php endif; ?>
-                        </td>
-                        <td class="px-3 py-3"><?php echo e($pharmacy->user->name ?: 'N/A'); ?></td>
-                        <td class="px-3 py-3"><?php echo e($cadastroFormatado); ?></td>
-                        <td class="px-3 py-3">
-                            <?php if($estado === 'aprovada'): ?>
-                                <span class="inline-block bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full">Aprovada</span>
-                            <?php elseif($estado === 'bloqueada'): ?>
-                                <span class="inline-block bg-red-100 text-red-700 text-xs px-2 py-1 rounded-full">Bloqueada</span>
-                            <?php else: ?>
-                                <span class="inline-block bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded-full">Pendente</span>
-                            <?php endif; ?>
-                        </td>
-                        <td class="px-3 py-3 text-right">
-                            <?php if($estado === 'pendente'): ?>
-                                <div class="flex justify-end gap-2">
-                                    <form method="POST" action="<?php echo e(route('admin.pharmacies.approve', $pharmacy)); ?>">
-                                        <?php echo csrf_field(); ?>
-                                        <button type="submit"
-                                                class="bg-ideBlue text-white px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-ideBlueDark transition">
-                                            Aprovar
-                                        </button>
-                                    </form>
-                                    <form method="POST" action="<?php echo e(route('admin.pharmacies.reject', $pharmacy)); ?>" class="flex items-center gap-1">
-                                        <?php echo csrf_field(); ?>
-                                        <input type="text" name="motivo" required placeholder="Motivo"
-                                               class="w-32 border border-gray-300 rounded-md px-2 py-1 text-xs">
-                                        <button type="submit"
-                                                class="border border-red-500 text-red-600 px-2 py-1 rounded-md text-xs font-semibold hover:bg-red-500 hover:text-white transition">
-                                            Rejeitar
-                                        </button>
-                                    </form>
-                                </div>
-                            <?php elseif($estado === 'aprovada'): ?>
-                                <form method="POST" action="<?php echo e(route('admin.pharmacies.block', $pharmacy)); ?>" class="flex items-center justify-end gap-1">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="text" name="motivo" placeholder="Motivo (opcional)"
-                                           class="w-36 border border-gray-300 rounded-md px-2 py-1 text-xs">
-                                    <button type="submit"
-                                            class="border border-red-500 text-red-600 px-2 py-1 rounded-md text-xs font-semibold hover:bg-red-500 hover:text-white transition">
-                                        Bloquear
-                                    </button>
-                                </form>
-                            <?php elseif($estado === 'bloqueada'): ?>
-                                <form method="POST" action="<?php echo e(route('admin.pharmacies.unblock', $pharmacy)); ?>">
-                                    <?php echo csrf_field(); ?>
-                                    <button type="submit"
-                                            class="border border-green-600 text-green-700 px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-green-600 hover:text-white transition">
-                                        Desbloquear
-                                    </button>
-                                </form>
-                            <?php else: ?>
-                                <span class="text-gray-400 text-xs">-</span>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                </tbody>
-            </table>
-        </div>
-        <div class="mt-4 flex items-center justify-between gap-3">
-            <p class="text-sm text-gray-600">
-                Mostrando
-                <span class="font-semibold"><?php echo e($pharmacies->firstItem() ?? 0); ?></span>
-                até
-                <span class="font-semibold"><?php echo e($pharmacies->lastItem() ?? 0); ?></span>
-                de
-                <span class="font-semibold"><?php echo e($pharmacies->total()); ?></span>
-                registros
-            </p>
-            <?php echo e($pharmacies->appends(array_merge(request()->except('pagina_farmacias'), ['aba' => 'admin-pharmacies']))->links('vendor.pagination.idefarm-pt')); ?>
-
-        </div>
-    </section>
-
-    <section id="admin-sales" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <h3 class="text-lg font-bold mb-4 text-ideBlueDark">Relatório de vendas por farmácia</h3>
-        <?php if(($salesByPharmacy ?? collect())->isEmpty()): ?>
-            <p class="text-sm text-gray-600">Sem vendas registradas até o momento.</p>
-        <?php else: ?>
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-gray-50 border-y border-gray-200 text-left text-gray-600">
-                        <tr>
-                            <th class="px-3 py-3">Farmácia</th>
-                            <th class="px-3 py-3">Reservas</th>
-                            <th class="px-3 py-3">Itens vendidos</th>
-                            <th class="px-3 py-3">Total vendido</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                        <?php $__currentLoopData = $salesByPharmacy; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $row): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                            <tr class="hover:bg-gray-50">
-                                <td class="px-3 py-3 font-semibold">
-                                    <a href="<?php echo e(route('admin.pharmacies.show', $row->farmacia_id)); ?>" class="text-ideBlue hover:underline">
-                                        <?php echo e($row->pharmacy_name); ?>
-
-                                    </a>
-                                </td>
-                                <td class="px-3 py-3"><?php echo e((int) $row->total_reservas); ?></td>
-                                <td class="px-3 py-3"><?php echo e((int) $row->total_itens); ?></td>
-                                <td class="px-3 py-3 font-semibold text-ideBlueDark">MZN <?php echo e(number_format((float) $row->total_vendas, 2, ',', '.')); ?></td>
-                            </tr>
-                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                    </tbody>
-                </table>
-            </div>
-            <div class="mt-4 flex items-center justify-between gap-3">
-                <p class="text-sm text-gray-600">
-                    Mostrando
-                    <span class="font-semibold"><?php echo e($salesByPharmacy->firstItem() ?? 0); ?></span>
-                    até
-                    <span class="font-semibold"><?php echo e($salesByPharmacy->lastItem() ?? 0); ?></span>
-                    de
-                    <span class="font-semibold"><?php echo e($salesByPharmacy->total()); ?></span>
-                    registros
-                </p>
-                <?php echo e($salesByPharmacy->appends(array_merge(request()->except('pagina_vendas'), ['aba' => 'admin-sales']))->links('vendor.pagination.idefarm-pt')); ?>
-
-            </div>
-        <?php endif; ?>
-    </section>
-
-    <section id="admin-history" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <h3 class="text-lg font-bold mb-4 text-ideBlueDark">Auditoria de estados das farmácias</h3>
-        <?php if($historicoEstados->isEmpty()): ?>
-            <p class="text-sm text-gray-600">Sem histórico registrado.</p>
-        <?php else: ?>
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-gray-50 border-y border-gray-200 text-left text-gray-600">
-                    <tr>
-                        <th class="px-3 py-3">Data</th>
-                        <th class="px-3 py-3">Farmácia</th>
-                        <th class="px-3 py-3">Admin</th>
-                        <th class="px-3 py-3">De</th>
-                        <th class="px-3 py-3">Para</th>
-                        <th class="px-3 py-3">Motivo</th>
-                    </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                    <?php $__currentLoopData = $historicoEstados; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $entry): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                        <tr class="hover:bg-gray-50">
-                            <td class="px-3 py-3"><?php echo e($entry->created_at?->format('d/m/Y H:i')); ?></td>
-                            <td class="px-3 py-3"><?php echo e($entry->farmacia?->nome ?: 'N/A'); ?></td>
-                            <td class="px-3 py-3"><?php echo e($entry->administrador?->name ?: 'N/A'); ?></td>
-                            <td class="px-3 py-3"><?php echo e($entry->estado_anterior ?: '-'); ?></td>
-                            <td class="px-3 py-3"><?php echo e($entry->estado_novo); ?></td>
-                            <td class="px-3 py-3 text-xs text-gray-600"><?php echo e($entry->motivo ?: '-'); ?></td>
-                        </tr>
-                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                    </tbody>
-                </table>
-            </div>
-            <div class="mt-4 flex items-center justify-between gap-3">
-                <p class="text-sm text-gray-600">
-                    Mostrando
-                    <span class="font-semibold"><?php echo e($historicoEstados->firstItem() ?? 0); ?></span>
-                    até
-                    <span class="font-semibold"><?php echo e($historicoEstados->lastItem() ?? 0); ?></span>
-                    de
-                    <span class="font-semibold"><?php echo e($historicoEstados->total()); ?></span>
-                    registros
-                </p>
-                <?php echo e($historicoEstados->appends(array_merge(request()->except('pagina_auditoria'), ['aba' => 'admin-history']))->links('vendor.pagination.idefarm-pt')); ?>
-
-            </div>
-        <?php endif; ?>
-    </section>
-
-    <section id="admin-users" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
-            <h3 class="text-lg font-bold leading-none text-ideBlueDark">Usuários recentes</h3>
-            <div class="flex items-center gap-2">
-                <label for="filtro-perfil-usuarios-recentes" class="text-xs font-semibold text-gray-600 uppercase tracking-wide">Perfil</label>
-                <select id="filtro-perfil-usuarios-recentes"
-                        class="filtro-perfil-usuarios"
-                        data-tabela="tabela-usuarios-recentes">
-                    <option value="">Todos</option>
-                    <option value="Administrador">Administrador</option>
-                    <option value="Farmácia">Farmácia</option>
-                    <option value="Paciente">Paciente</option>
+            <form id="admin-reservas-period-form" data-period-form="reservas" method="GET" action="<?php echo e(route('admin.dashboard')); ?>" class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="vendas_periodo" value="<?php echo e($vendasPeriodo ?? 'month'); ?>">
+                <select name="reservas_periodo"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                    <option value="week" <?php if(($reservasPeriodo ?? 'month') === 'week'): echo 'selected'; endif; ?>>Semanas</option>
+                    <option value="month" <?php if(($reservasPeriodo ?? 'month') === 'month'): echo 'selected'; endif; ?>>Meses</option>
+                    <option value="year" <?php if(($reservasPeriodo ?? 'month') === 'year'): echo 'selected'; endif; ?>>Anos</option>
                 </select>
-            </div>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm" id="tabela-usuarios-recentes">
-                <thead class="bg-gray-50 border-y border-gray-200 text-left text-gray-600">
-                    <tr>
-                        <th class="px-3 py-3">Nome</th>
-                        <th class="px-3 py-3">Email</th>
-                        <th class="px-3 py-3">Perfil</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                <?php $__currentLoopData = $recentUsers; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $user): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <?php
-                        $perfilNormalizado = strtolower((string) $user->role);
-                        if ($perfilNormalizado === 'admin' || $perfilNormalizado === 'administrador') {
-                            $perfil = 'Administrador';
-                        } elseif ($perfilNormalizado === 'pharmacy' || $perfilNormalizado === 'farmácia' || $perfilNormalizado === 'farmacia') {
-                            $perfil = 'Farmácia';
-                        } else {
-                            $perfil = 'Paciente';
-                        }
-
-                        $nomeExibicaoUsuario = (string) $user->name;
-                        if ($perfil === 'Farmácia') {
-                            $nomeExibicaoUsuario = (string) ($user->pharmacy->nome ?? $user->name);
-                        }
-                    ?>
-                    <tr class="hover:bg-gray-50 linha-usuario" data-perfil="<?php echo e($perfil); ?>">
-                        <td class="px-3 py-3">
-                            <a href="<?php echo e(route('admin.users.show', $user)); ?>" class="text-ideBlue hover:underline font-semibold">
-                                <?php echo e($nomeExibicaoUsuario); ?>
-
-                            </a>
-                        </td>
-                        <td class="px-3 py-3"><?php echo e($user->email); ?></td>
-                        <td class="px-3 py-3">
-                            <span class="inline-block bg-ideBlue text-white text-xs px-2 py-1 rounded-full"><?php echo e($perfil); ?></span>
-                        </td>
-                    </tr>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                </tbody>
-            </table>
-        </div>
-        <div class="mt-4 flex items-center justify-between gap-3">
-            <p class="text-sm text-gray-600">
-                Mostrando
-                <span class="font-semibold"><?php echo e($recentUsers->firstItem() ?? 0); ?></span>
-                até
-                <span class="font-semibold"><?php echo e($recentUsers->lastItem() ?? 0); ?></span>
-                de
-                <span class="font-semibold"><?php echo e($recentUsers->total()); ?></span>
-                registros
-            </p>
-            <?php echo e($recentUsers->appends(array_merge(request()->except('pagina_usuarios'), ['aba' => 'admin-users']))->links('vendor.pagination.idefarm-pt')); ?>
-
-        </div>
-    </section>
-
-    <section id="admin-notifications" class="admin-pane card-pro <?php echo e($painelCompacto ? 'p-4' : 'p-6'); ?>" data-aos="fade-up">
-        <div class="flex items-center justify-between gap-3 mb-4">
-            <h3 class="text-lg font-bold text-ideBlueDark">Notificações administrativas</h3>
-            <form id="admin-panel-mark-all-form" method="POST" action="<?php echo e(route('admin.notifications.read_all')); ?>">
-                <?php echo csrf_field(); ?>
                 <button type="submit"
-                        class="border border-ideBlue text-ideBlue px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-ideBlue hover:text-white transition">
-                    Marcar todas como lidas
+                        class="inline-flex items-center justify-center rounded-md border border-brand-500 px-3 py-2 text-xs font-semibold text-brand-500 hover:bg-brand-500 hover:text-white">
+                    Aplicar
                 </button>
+                <a href="<?php echo e(route('admin.dashboard.export_reservations', ['period' => ($reservasPeriodo ?? 'month'), 'format' => 'csv'])); ?>"
+                   data-export-link="reservas"
+                   data-export-format="csv"
+                   class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                    CSV
+                </a>
+                <a href="<?php echo e(route('admin.dashboard.export_reservations', ['period' => ($reservasPeriodo ?? 'month'), 'format' => 'excel'])); ?>"
+                   data-export-link="reservas"
+                   data-export-format="excel"
+                   class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                    Excel
+                </a>
             </form>
         </div>
+        <div class="mt-4">
+            <canvas id="adminReservationsTimelineChart" height="120"></canvas>
+        </div>
+    </article>
 
-        <?php if($notifications->isEmpty()): ?>
-            <p id="admin-notifications-empty" class="text-gray-600">Sem notificações registradas.</p>
-        <?php else: ?>
-            <div id="admin-notifications-list" class="space-y-3">
-                <?php $__currentLoopData = $notifications; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $notification): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <div class="border rounded-xl p-4 <?php echo e($notification->is_read ? 'bg-gray-50 border-gray-200' : 'bg-blue-50 border-blue-200'); ?>" data-admin-notification-item>
-                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-                            <div>
-                                <p class="font-semibold text-ideBlueDark"><?php echo e($notification->title); ?></p>
-                                <p class="text-sm text-gray-700"><?php echo e($notification->message); ?></p>
-                                <p class="text-xs text-gray-500 mt-1"><?php echo e($notification->created_at?->format('d/m/Y H:i')); ?></p>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <?php if($notification->is_read): ?>
-                                    <span class="inline-block text-xs px-2 py-1 rounded-full bg-gray-200 text-gray-700">Lida</span>
-                                <?php else: ?>
-                                    <span class="inline-block text-xs px-2 py-1 rounded-full bg-yellow-100 text-yellow-800">Nova</span>
-                                    <form method="POST" action="<?php echo e(route('admin.notifications.read', $notification)); ?>" class="js-admin-panel-mark-read-form">
-                                        <?php echo csrf_field(); ?>
-                                        <button type="submit"
-                                                class="border border-ideBlue text-ideBlue px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-ideBlue hover:text-white transition">
-                                            Marcar como lida
-                                        </button>
-                                    </form>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+    <article class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800 dark:text-white">Vendas ao longo do tempo</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Total vendido por período (MZN).</p>
             </div>
-        <?php endif; ?>
-    </section>
+            <form id="admin-vendas-period-form" data-period-form="vendas" method="GET" action="<?php echo e(route('admin.dashboard')); ?>" class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="reservas_periodo" value="<?php echo e($reservasPeriodo ?? 'month'); ?>">
+                <select name="vendas_periodo"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                    <option value="week" <?php if(($vendasPeriodo ?? 'month') === 'week'): echo 'selected'; endif; ?>>Semanas</option>
+                    <option value="month" <?php if(($vendasPeriodo ?? 'month') === 'month'): echo 'selected'; endif; ?>>Meses</option>
+                    <option value="year" <?php if(($vendasPeriodo ?? 'month') === 'year'): echo 'selected'; endif; ?>>Anos</option>
+                </select>
+                <button type="submit"
+                        class="inline-flex items-center justify-center rounded-md border border-brand-500 px-3 py-2 text-xs font-semibold text-brand-500 hover:bg-brand-500 hover:text-white">
+                    Aplicar
+                </button>
+                <a href="<?php echo e(route('admin.dashboard.export_sales', ['period' => ($vendasPeriodo ?? 'month'), 'format' => 'csv'])); ?>"
+                   data-export-link="vendas"
+                   data-export-format="csv"
+                   class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                    CSV
+                </a>
+                <a href="<?php echo e(route('admin.dashboard.export_sales', ['period' => ($vendasPeriodo ?? 'month'), 'format' => 'excel'])); ?>"
+                   data-export-link="vendas"
+                   data-export-format="excel"
+                   class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                    Excel
+                </a>
+            </form>
+        </div>
+        <div class="mt-4">
+            <canvas id="adminSalesTimelineChart" height="120"></canvas>
+        </div>
+    </article>
 </section>
 
 <script id="admin-stats-chart-data" type="application/json">
 <?php echo json_encode([
     'labels' => [
-        'Admins',
-        'Pacientes',
+     
         'Farmácias',
         'Pendentes',
-        'Bloqueadas',
-        'Fármacos',
+        'Bloqueadas'
     ],
     'values' => [
-        (int) ($stats['admins_total'] ?? 0),
-        (int) ($stats['patients_total'] ?? 0),
+        
         (int) ($stats['pharmacies_total'] ?? 0),
         (int) ($stats['pharmacies_pending'] ?? 0),
         (int) ($stats['pharmacies_blocked'] ?? 0),
-        (int) ($stats['medicines_total'] ?? 0),
     ],
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
+
+</script>
+<script id="admin-reservations-series-data" type="application/json">
+<?php echo json_encode($reservasSeries ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
+
+</script>
+<script id="admin-sales-series-data" type="application/json">
+<?php echo json_encode($vendasSeries ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
 
 </script>
 
 <?php $__env->stopSection(); ?>
 
-<?php $__env->startPush('styles'); ?>
+<?php $__env->startPush('head'); ?>
 <style>
     .filtro-perfil-usuarios {
         min-width: 180px;
@@ -482,8 +137,8 @@
         transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
         appearance: none;
         background-image:
-            linear-gradient(45deg, transparent 50%, #1e3a8a 50%),
-            linear-gradient(135deg, #1e3a8a 50%, transparent 50%);
+            linear-gradient(45deg, transparent 50%, #1d4e89 50%),
+            linear-gradient(135deg, #1d4e89 50%, transparent 50%);
         background-position:
             calc(100% - 18px) calc(50% - 3px),
             calc(100% - 12px) calc(50% - 3px);
@@ -497,8 +152,8 @@
 
     .filtro-perfil-usuarios:focus {
         outline: none;
-        border-color: #1d4ed8;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+        border-color: #1d4e89;
+        box-shadow: 0 0 0 3px rgba(29, 78, 137, 0.2);
     }
 
     .filtro-perfil-usuarios:disabled {
@@ -510,7 +165,7 @@
 <?php $__env->stopPush(); ?>
 
 <?php $__env->startPush('scripts'); ?>
-<script>
+<script data-ajax-exec>
     (() => {
     const aTabs = Array.from(document.querySelectorAll('.admin-tab'));
     const aPanes = Array.from(document.querySelectorAll('.admin-pane'));
@@ -528,9 +183,9 @@
 
         aTabs.forEach((tab) => {
             if (tab.dataset.target === paneId) {
-                tab.className = 'admin-tab px-4 py-2.5 rounded-lg bg-ideBlueDark text-white';
+                tab.className = 'admin-tab px-4 py-2.5 rounded-xl bg-brand-500 text-white';
             } else {
-                tab.className = 'admin-tab px-4 py-2.5 rounded-lg border border-gray-200 hover:bg-gray-50';
+                tab.className = 'admin-tab px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/60';
             }
         });
     };
@@ -564,7 +219,7 @@
                 datasets: [{
                     label: 'Quantidade',
                     data: dadosIndicadores.values || [],
-                    backgroundColor: ['#0E2F66', '#2D6CC0', '#FFD36A', '#F2A900', '#D64545', '#4B7FD1'],
+                    backgroundColor: ['#1D4E89', '#0B2E5B', '#D9A441', '#8DB4D7', '#5F90C2', '#C07F2A'],
                     borderRadius: 6,
                     maxBarThickness: 40,
                 }]
@@ -617,7 +272,7 @@
 
         if (adminPanelBadge) {
             if (unreadCount > 0) {
-                adminPanelBadge.textContent = String(unreadCount);
+                adminPanelBadge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
                 adminPanelBadge.classList.remove('hidden');
             } else {
                 adminPanelBadge.classList.add('hidden');
@@ -648,7 +303,7 @@
             if (adminPanelNotificationsList && !document.getElementById('admin-notifications-empty')) {
                 const p = document.createElement('p');
                 p.id = 'admin-notifications-empty';
-                p.className = 'text-gray-600';
+                p.className = 'text-gray-600 dark:text-gray-300';
                 p.textContent = 'Sem notificações registradas.';
                 if (adminPanelNotificationsList.parentElement) {
                     adminPanelNotificationsList.parentElement.appendChild(p);
@@ -773,9 +428,206 @@
     });
 
     updateAdminPanelCounters();
-    })();
 
+    const initTimelinePeriodFilters = () => {
+        const reservationsForm = document.getElementById('admin-reservas-period-form');
+        const salesForm = document.getElementById('admin-vendas-period-form');
+        if (!reservationsForm || !salesForm) return;
+
+        const validPeriods = new Set(['week', 'month', 'year']);
+        const dashboardUrl = <?php echo json_encode(route('admin.dashboard'), 15, 512) ?>;
+        const timelineSeriesUrl = <?php echo json_encode(route('admin.dashboard.timeline_series'), 15, 512) ?>;
+        const reservationsExportUrl = <?php echo json_encode(route('admin.dashboard.export_reservations'), 15, 512) ?>;
+        const salesExportUrl = <?php echo json_encode(route('admin.dashboard.export_sales'), 15, 512) ?>;
+        let periodFiltersRequest = null;
+        let periodFiltersRequestId = 0;
+        const normalizePeriod = (value) => {
+            const normalized = String(value || '').toLowerCase().trim();
+            return validPeriods.has(normalized) ? normalized : 'month';
+        };
+
+        const readPeriods = () => {
+            const reservasSelect = reservationsForm.querySelector('[name="reservas_periodo"]');
+            const vendasSelect = salesForm.querySelector('[name="vendas_periodo"]');
+            return {
+                reservas: normalizePeriod(reservasSelect ? reservasSelect.value : 'month'),
+                vendas: normalizePeriod(vendasSelect ? vendasSelect.value : 'month'),
+            };
+        };
+
+        const writePeriods = ({ reservas, vendas }) => {
+            const reservasSelect = reservationsForm.querySelector('[name="reservas_periodo"]');
+            const vendasSelect = salesForm.querySelector('[name="vendas_periodo"]');
+            const hiddenVendas = reservationsForm.querySelector('input[name="vendas_periodo"]');
+            const hiddenReservas = salesForm.querySelector('input[name="reservas_periodo"]');
+            if (reservasSelect) reservasSelect.value = normalizePeriod(reservas);
+            if (vendasSelect) vendasSelect.value = normalizePeriod(vendas);
+            if (hiddenVendas) hiddenVendas.value = normalizePeriod(vendas);
+            if (hiddenReservas) hiddenReservas.value = normalizePeriod(reservas);
+        };
+
+        const syncUrl = ({ reservas, vendas }) => {
+            const target = new URL(dashboardUrl, window.location.origin);
+            const current = new URLSearchParams(window.location.search);
+            const aba = current.get('aba');
+            if (aba) {
+                target.searchParams.set('aba', aba);
+            }
+            target.searchParams.set('reservas_periodo', normalizePeriod(reservas));
+            target.searchParams.set('vendas_periodo', normalizePeriod(vendas));
+            window.history.replaceState({}, '', target.toString());
+        };
+
+        const updateExportLinks = ({ reservas, vendas }) => {
+            document.querySelectorAll('[data-export-link="reservas"]').forEach((link) => {
+                const format = String(link.dataset.exportFormat || 'csv').trim().toLowerCase();
+                const url = new URL(reservationsExportUrl, window.location.origin);
+                url.searchParams.set('period', normalizePeriod(reservas));
+                url.searchParams.set('format', format === 'excel' ? 'excel' : 'csv');
+                link.setAttribute('href', url.toString());
+            });
+
+            document.querySelectorAll('[data-export-link="vendas"]').forEach((link) => {
+                const format = String(link.dataset.exportFormat || 'csv').trim().toLowerCase();
+                const url = new URL(salesExportUrl, window.location.origin);
+                url.searchParams.set('period', normalizePeriod(vendas));
+                url.searchParams.set('format', format === 'excel' ? 'excel' : 'csv');
+                link.setAttribute('href', url.toString());
+            });
+        };
+
+        const setLoadingState = (isLoading) => {
+            [reservationsForm, salesForm].forEach((form) => {
+                const submitButton = form.querySelector('button[type="submit"]');
+                const select = form.querySelector('select[name="reservas_periodo"], select[name="vendas_periodo"]');
+                if (submitButton) submitButton.disabled = isLoading;
+                if (select) select.disabled = isLoading;
+            });
+        };
+
+        const fetchAndRenderPeriods = async ({ reservas, vendas }) => {
+            if (periodFiltersRequest) {
+                periodFiltersRequest.abort();
+            }
+
+            periodFiltersRequest = new AbortController();
+            periodFiltersRequestId += 1;
+            const requestId = periodFiltersRequestId;
+            setLoadingState(true);
+
+            try {
+                const url = new URL(timelineSeriesUrl, window.location.origin);
+                url.searchParams.set('reservas_periodo', normalizePeriod(reservas));
+                url.searchParams.set('vendas_periodo', normalizePeriod(vendas));
+
+                const response = await fetch(url.toString(), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                    signal: periodFiltersRequest.signal,
+                });
+
+                if (!response.ok) {
+                    throw new Error('Falha ao atualizar séries temporais.');
+                }
+
+                const payload = await response.json();
+                const nextPeriods = {
+                    reservas: normalizePeriod(payload.reservas_periodo),
+                    vendas: normalizePeriod(payload.vendas_periodo),
+                };
+
+                writePeriods(nextPeriods);
+                updateTemporalChart('adminReservationsTimelineChart', Array.isArray(payload.reservas_series) ? payload.reservas_series : []);
+                updateTemporalChart('adminSalesTimelineChart', Array.isArray(payload.vendas_series) ? payload.vendas_series : []);
+                updateExportLinks(nextPeriods);
+                syncUrl(nextPeriods);
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error(error);
+                }
+            } finally {
+                if (requestId === periodFiltersRequestId) {
+                    setLoadingState(false);
+                    periodFiltersRequest = null;
+                }
+            }
+        };
+
+        [reservationsForm, salesForm].forEach((form) => {
+            if (form.dataset.periodFilterBound === '1') return;
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                fetchAndRenderPeriods(readPeriods());
+            });
+
+            const select = form.querySelector('select[name="reservas_periodo"], select[name="vendas_periodo"]');
+            if (select) {
+                select.addEventListener('change', () => {
+                    form.requestSubmit();
+                });
+            }
+
+            form.dataset.periodFilterBound = '1';
+        });
+
+        writePeriods(readPeriods());
+        updateExportLinks(readPeriods());
+    };
+
+    const temporalCharts = {};
+
+    const renderTemporalChart = (canvasId, scriptId, datasetLabel, color) => {
+        const canvas = document.getElementById(canvasId);
+        const source = document.getElementById(scriptId);
+        if (!canvas || !source || typeof window.Chart !== 'function') return;
+
+        const series = JSON.parse(source.textContent || '[]');
+        temporalCharts[canvasId] = new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: series.map((item) => item.label),
+                datasets: [{
+                    label: datasetLabel,
+                    data: series.map((item) => item.value),
+                    borderColor: color,
+                    backgroundColor: `${color}33`,
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 2.5,
+                    pointHoverRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false },
+                },
+                scales: {
+                    y: { beginAtZero: true },
+                },
+            },
+        });
+    };
+
+    const updateTemporalChart = (canvasId, series) => {
+        const chart = temporalCharts[canvasId];
+        if (!chart) return;
+
+        const normalizedSeries = Array.isArray(series) ? series : [];
+        chart.data.labels = normalizedSeries.map((item) => item.label);
+        chart.data.datasets[0].data = normalizedSeries.map((item) => item.value);
+        chart.update();
+    };
+
+    initTimelinePeriodFilters();
+    renderTemporalChart('adminReservationsTimelineChart', 'admin-reservations-series-data', 'Reservas', '#1D4E89');
+    renderTemporalChart('adminSalesTimelineChart', 'admin-sales-series-data', 'Vendas (MZN)', '#D9A441');
+    })();
 </script>
 <?php $__env->stopPush(); ?>
 
-<?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\admin\dashboard.blade.php ENDPATH**/ ?>
+<?php echo $__env->make('layouts.admin', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\admin\dashboard.blade.php ENDPATH**/ ?>

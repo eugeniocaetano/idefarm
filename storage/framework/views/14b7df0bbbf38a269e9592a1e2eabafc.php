@@ -1,4 +1,4 @@
-Ôªø
+
 
 <?php $__env->startSection('title', 'IdeFarm | Contactos'); ?>
 
@@ -18,24 +18,20 @@
         </div>
 
         <div>
-            <h2 class="font-bold text-lg mb-2">2. Endere√ßo:</h2>
-            <p>Beira, Prov√≠ncia de Sofala, Mo√ßambique.</p>
+            <h2 class="font-bold text-lg mb-2">2. EndereÁo:</h2>
+            <p>Beira, ProvÌncia de Sofala, MoÁambique.</p>
         </div>
 
         <div>
             <h2 class="font-bold text-lg mb-2">3. Para que contactar-nos:</h2>
             <ul class="list-disc list-inside space-y-1">
                 <li>Duvidas sobre reservas, cancelamentos e devolucoes.</li>
-                <li>Suporte a contas de farm√°cias e pacientes.</li>
+                <li>Suporte a contas de farm·cias e pacientes.</li>
                 <li>Reportes tecnicos e solicitacoes institucionais.</li>
             </ul>
         </div>
     </div>
 </section>
 <?php $__env->stopSection(); ?>
-
-
-
-
 
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views\pages\contact.blade.php ENDPATH**/ ?>

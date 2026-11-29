@@ -69,7 +69,13 @@
 
         <div class="flex items-center justify-between mb-8">
             <h2 class="text-2xl font-bold text-[#0b2e5b]">Minhas Reservas Ativas</h2>
-            <span id="patient-reservation-count" class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full">{{ $reservas->count() }} Pedidos</span>
+            <div class="flex items-center gap-3">
+                <a href="{{ route('patient.cart.show') }}"
+                   class="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100">
+                    <i class="bi bi-basket3-fill"></i> Carrinho
+                </a>
+                <span id="patient-reservation-count" class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full">{{ $reservas->count() }} Pedidos</span>
+            </div>
         </div>
 
         <section class="mb-8 bg-white rounded-2xl border border-gray-100 p-4 md:p-5 shadow-sm">
@@ -115,20 +121,20 @@
                 </div>
 
                 <div>
-                    <label for="filter-mes" class="text-xs font-bold uppercase tracking-widest text-gray-500">Mês</label>
-                    <input id="filter-mes"
-                           name="mes"
-                           type="month"
-                           value="{{ $activeReservationFilters['mes'] ?? '' }}"
+                    <label for="filter-data-inicio" class="text-xs font-bold uppercase tracking-widest text-gray-500">Data inicial</label>
+                    <input id="filter-data-inicio"
+                           name="data_inicio"
+                           type="date"
+                           value="{{ $activeReservationFilters['data_inicio'] ?? '' }}"
                            class="mt-1 w-full h-11 rounded-xl border border-gray-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0b2e5b]/20">
                 </div>
 
                 <div>
-                    <label for="filter-dia" class="text-xs font-bold uppercase tracking-widest text-gray-500">Dia</label>
-                    <input id="filter-dia"
-                           name="dia"
+                    <label for="filter-data-fim" class="text-xs font-bold uppercase tracking-widest text-gray-500">Data final</label>
+                    <input id="filter-data-fim"
+                           name="data_fim"
                            type="date"
-                           value="{{ $activeReservationFilters['dia'] ?? '' }}"
+                           value="{{ $activeReservationFilters['data_fim'] ?? '' }}"
                            class="mt-1 w-full h-11 rounded-xl border border-gray-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0b2e5b]/20">
                 </div>
 
@@ -175,7 +181,6 @@
                         );
                         
                         $createdDay = optional($reserva->criado_em)->format('Y-m-d') ?: '';
-                        $createdMonth = optional($reserva->criado_em)->format('Y-m') ?: '';
                         $medicineSearchText = $reserva->itens
                             ->map(fn ($item) => (string) ($item->medicamento?->nome ?: $item->medicamento?->name ?: ''))
                             ->implode(' ');
@@ -199,7 +204,6 @@
                              data-reservation-card
                              data-farmacia-id="{{ (int) $reserva->farmacia_id }}"
                              data-estado="{{ (string) $reserva->estado }}"
-                             data-created-month="{{ $createdMonth }}"
                              data-created-day="{{ $createdDay }}"
                              data-search-text="{{ $reservationSearchText }}">
                         
@@ -253,6 +257,14 @@
                                     </form>
                                 @endif
                             </div>
+
+                            <form method="POST" action="{{ route('patient.reservations.reorder', $reserva) }}" class="mb-4">
+                                @csrf
+                                <button type="submit"
+                                        class="inline-flex items-center gap-2 rounded-xl border border-[#0b2e5b]/15 bg-white px-3 py-2 text-xs font-bold text-[#0b2e5b] transition hover:bg-[#eef5ff]">
+                                    <i class="bi bi-arrow-repeat"></i> Recomprar itens
+                                </button>
+                            </form>
 
                             @if ($pickupCodeAtivo)
                                 <div class="bg-white p-3 rounded-2xl qr-shadow flex items-center justify-between gap-4 group-hover:border-[#F2A93B] border border-transparent transition-colors">
@@ -327,9 +339,9 @@
         const qInput = document.getElementById('filter-q');
         const farmaciaInput = document.getElementById('filter-farmacia');
         const estadoInput = document.getElementById('filter-estado');
-        const mesInput = document.getElementById('filter-mes');
-        const diaInput = document.getElementById('filter-dia');
-        const filterControls = [qInput, farmaciaInput, estadoInput, mesInput, diaInput].filter(Boolean);
+        const dataInicioInput = document.getElementById('filter-data-inicio');
+        const dataFimInput = document.getElementById('filter-data-fim');
+        const filterControls = [qInput, farmaciaInput, estadoInput, dataInicioInput, dataFimInput].filter(Boolean);
 
         const normalize = (value) => String(value || '')
             .toLowerCase()
@@ -351,8 +363,8 @@
             setOrRemove('q', qInput?.value);
             setOrRemove('farmacia_id', farmaciaInput?.value);
             setOrRemove('estado', estadoInput?.value);
-            setOrRemove('mes', mesInput?.value);
-            setOrRemove('dia', diaInput?.value);
+            setOrRemove('data_inicio', dataInicioInput?.value);
+            setOrRemove('data_fim', dataFimInput?.value);
 
             const nextQuery = params.toString();
             const nextUrl = nextQuery !== ''
@@ -365,24 +377,23 @@
             const q = normalize(qInput?.value || '');
             const farmaciaId = String(farmaciaInput?.value || '').trim();
             const estado = String(estadoInput?.value || '').trim();
-            const mes = String(mesInput?.value || '').trim();
-            const dia = String(diaInput?.value || '').trim();
-            const hasAnyFilter = q !== '' || farmaciaId !== '' || estado !== '' || mes !== '' || dia !== '';
+            const dataInicio = String(dataInicioInput?.value || '').trim();
+            const dataFim = String(dataFimInput?.value || '').trim();
+            const hasAnyFilter = q !== '' || farmaciaId !== '' || estado !== '' || dataInicio !== '' || dataFim !== '';
 
             let visibleCount = 0;
             reservationCards.forEach((card) => {
                 const cardSearchText = normalize(card.dataset.searchText || '');
                 const cardFarmaciaId = String(card.dataset.farmaciaId || '').trim();
                 const cardEstado = String(card.dataset.estado || '').trim();
-                const cardMes = String(card.dataset.createdMonth || '').trim();
                 const cardDia = String(card.dataset.createdDay || '').trim();
 
                 const matchesQuery = q === '' || cardSearchText.includes(q);
                 const matchesFarmacia = farmaciaId === '' || cardFarmaciaId === farmaciaId;
                 const matchesEstado = estado === '' || cardEstado === estado;
-                const matchesMes = mes === '' || cardMes === mes;
-                const matchesDia = dia === '' || cardDia === dia;
-                const visible = matchesQuery && matchesFarmacia && matchesEstado && matchesMes && matchesDia;
+                const matchesDataInicio = dataInicio === '' || (cardDia !== '' && cardDia >= dataInicio);
+                const matchesDataFim = dataFim === '' || (cardDia !== '' && cardDia <= dataFim);
+                const visible = matchesQuery && matchesFarmacia && matchesEstado && matchesDataInicio && matchesDataFim;
 
                 card.classList.toggle('hidden', !visible);
                 if (visible) {
@@ -419,8 +430,8 @@
             if (qInput) qInput.value = '';
             if (farmaciaInput) farmaciaInput.value = '';
             if (estadoInput) estadoInput.value = '';
-            if (mesInput) mesInput.value = '';
-            if (diaInput) diaInput.value = '';
+            if (dataInicioInput) dataInicioInput.value = '';
+            if (dataFimInput) dataFimInput.value = '';
 
             applyReservationFilters();
             syncFilterQueryString();

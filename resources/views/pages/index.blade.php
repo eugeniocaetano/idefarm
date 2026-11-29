@@ -28,12 +28,13 @@
         --home-navbar-offset: 88px;
     }
 
-    body.navbar-hero > header {
+    body.navbar-hero > .site-header {
         background-color: transparent !important;
         box-shadow: none !important;
+        border-color: transparent !important;
     }
 
-    body.navbar-hero > header::after {
+    body.navbar-hero > .site-header::after {
         content: '';
         position: absolute;
         inset: 0;
@@ -43,7 +44,16 @@
 
     .home-hero {
         margin-top: calc(-1 * var(--home-navbar-offset));
-        padding-top: var(--home-navbar-offset);
+        padding-top: calc(var(--home-navbar-offset) + 2.5rem);
+        padding-bottom: 4rem;
+        align-items: flex-start;
+    }
+
+    @media (min-width: 1024px) {
+        .home-hero {
+            padding-top: calc(var(--home-navbar-offset) + 3.5rem);
+            padding-bottom: 5rem;
+        }
     }
 
     .home-search-suggestions {
@@ -98,7 +108,7 @@
 
 @section('content')
 <div class="font-sans text-gray-700">
-    <header class="home-hero relative min-h-[700px] lg:min-h-[850px] flex items-center justify-center text-center text-white overflow-hidden">
+    <header class="home-hero relative min-h-[700px] lg:min-h-[850px] flex justify-center text-center text-white overflow-hidden">
 
         <div class="absolute inset-0 z-0">
             <div class="carousel-container relative w-full h-full">
@@ -506,7 +516,7 @@
     (() => {
         const body = document.body;
         const threshold = 40;
-        const siteHeader = document.querySelector('body > header');
+        const siteHeader = document.querySelector('body > .site-header');
         const updateNavbarOffset = () => {
             if (!siteHeader) return;
             const height = siteHeader.offsetHeight || 0;
@@ -519,8 +529,11 @@
 
         updateNavbarOffset();
         updateNavbar();
+        window.requestAnimationFrame(updateNavbarOffset);
+        window.addEventListener('load', updateNavbarOffset);
         window.addEventListener('scroll', updateNavbar, { passive: true });
         window.addEventListener('resize', updateNavbarOffset);
+        document.fonts?.ready?.then(updateNavbarOffset).catch(() => {});
     })();
 </script>
 <script>
@@ -698,10 +711,9 @@
                 if (!response.ok) return;
                 const payload = await response.json();
                 const distritos = Array.isArray(payload?.distritos) ? payload.distritos : [];
-                if (distritos.length === 0) return;
-
                 distritoSelect.innerHTML = '';
                 appendOption(distritoSelect, '', 'Todos os distritos', selectedDistrito === '');
+                if (distritos.length === 0) return;
                 distritos.forEach((item) => {
                     const nome = String(item?.name || item || '').trim();
                     if (!nome) return;

@@ -1,4 +1,4 @@
-﻿
+
 
 <?php $__env->startSection('title', 'IdeFarm | Inicio'); ?>
 <?php $__env->startSection('hide_footer', '0'); ?>
@@ -81,7 +81,7 @@
         <p class="text-sm text-gray-700 mt-2"><?php echo e($comunicadoAtivo->mensagem); ?></p>
         <p class="text-xs text-gray-500 mt-3">
             <?php if($comunicadoAtivo->inicio_em): ?>
-            Início: <?php echo e($comunicadoAtivo->inicio_em->format('d/m/Y H:i')); ?>
+            In�cio: <?php echo e($comunicadoAtivo->inicio_em->format('d/m/Y H:i')); ?>
 
             <?php endif; ?>
             <?php if($comunicadoAtivo->fim_em): ?>
@@ -97,16 +97,17 @@
 
 
     <h1 class="text-2xl sm:text-3xl lg:text-5xl font-extrabold text-ideBlueDark max-w-4xl mx-auto leading-tight mb-4">
-        Encontre medicamentos em farmácias proximas com rapidez, clareza e confianca
+        Encontre medicamentos em farm�cias proximas com rapidez, clareza e confianca
     </h1>
 
     <p class="text-gray-600 max-w-3xl mx-auto mb-6 sm:mb-8 text-sm sm:text-base lg:text-lg">
-        Pesquise pelo nome do fármaco e veja onde há disponibilidade, preço, horário de funcionamento
-        e localização no mapa, sem precisar iniciar sessão para consultar.
+        Pesquise pelo nome do f�rmaco e veja onde h� disponibilidade, pre�o, hor�rio de funcionamento
+        e localiza��o no mapa, sem precisar iniciar sess�o para consultar.
     </p>
 
     <form id="homeSearchForm" action="<?php echo e(route('public.search')); ?>" method="GET" class="w-full max-w-3xl mx-auto">
-        <div class="relative flex items-center bg-white rounded-full shadow-lg overflow-hidden border border-ideBlue/20">
+        <div class="relative">
+            <div class="flex items-center bg-white rounded-full shadow-lg overflow-hidden border border-ideBlue/20">
             <input
                 type="text"
                 name="q"
@@ -115,12 +116,13 @@
                 placeholder="Digite o nome do medicamento..."
                 class="w-full px-6 py-4 text-gray-700 focus:outline-none"
                 required>
-            <div id="homeSearchSuggestions" class="caixa-sugestoes-busca hidden" role="listbox" aria-label="Sugestões de busca"></div>
+            <div id="homeSearchSuggestions" class="caixa-sugestoes-busca hidden" role="listbox" aria-label="Sugest�es de busca"></div>
             <button
                 type="submit"
                 class="bg-ideBlueDark text-white px-8 py-4 hover:bg-ideBlue transition font-semibold">
                 Buscar
             </button>
+            </div>
         </div>
     </form>
 
@@ -128,7 +130,7 @@
     <div class="mt-6">
         <p class="text-xs text-gray-500 mb-2">Mais pesquisados:</p>
         <div class="flex flex-wrap justify-center gap-2">
-            <?php $__currentLoopData = ($searchSuggestions ?? collect())->take(8); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $suggestion): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+            <?php $__currentLoopData = ($searchSuggestions ?? collect())->take(5); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $suggestion): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
             <button type="button"
                 class="quick-search px-3 py-1.5 rounded-full text-xs border border-ideBlue/30 text-ideBlue hover:bg-ideBlue hover:text-white transition"
                 data-medicine="<?php echo e($suggestion); ?>">
@@ -142,12 +144,12 @@
 
 <section class="grid md:grid-cols-2 gap-6 mb-10">
     <article class="card-pro p-6 lg:p-7">
-        <h3 class="text-xl font-extrabold text-ideBlueDark mb-4">O que você vê nos resultados</h3>
+        <h3 class="text-xl font-extrabold text-ideBlueDark mb-4">O que voc� v� nos resultados</h3>
         <ul class="space-y-2 text-sm text-gray-700">
-            <li class="flex items-start gap-2"><i class="bi bi-geo-alt-fill text-ideBlue mt-0.5"></i>Farmácias com endereço e localização no mapa.</li>
+            <li class="flex items-start gap-2"><i class="bi bi-geo-alt-fill text-ideBlue mt-0.5"></i>Farm�cias com endere�o e localiza��o no mapa.</li>
             <li class="flex items-start gap-2"><i class="bi bi-clock-fill text-ideBlue mt-0.5"></i>Horario de funcionamento para planear a coleta.</li>
             <li class="flex items-start gap-2"><i class="bi bi-cash-stack text-ideBlue mt-0.5"></i>Comparativo de preco e disponibilidade em estoque.</li>
-            <li class="flex items-start gap-2"><i class="bi bi-file-earmark-medical-fill text-ideBlue mt-0.5"></i>Indicacao se o fármaco exige receita.</li>
+            <li class="flex items-start gap-2"><i class="bi bi-file-earmark-medical-fill text-ideBlue mt-0.5"></i>Indicacao se o f�rmaco exige receita.</li>
         </ul>
     </article>
 
@@ -166,14 +168,14 @@
     <article class="card-pro p-6 lift-card">
         <h3 class="text-xl font-bold text-ideBlueDark mb-3">Para pacientes</h3>
         <p class="text-gray-600 leading-relaxed">
-            Pesquise fármacos de forma simples, compare disponibilidade entre farmácias e ganhe tempo.
+            Pesquise f�rmacos de forma simples, compare disponibilidade entre farm�cias e ganhe tempo.
         </p>
     </article>
 
     <article class="card-pro p-6 lift-card">
-        <h3 class="text-xl font-bold text-ideBlueDark mb-3">Para farmácias</h3>
+        <h3 class="text-xl font-bold text-ideBlueDark mb-3">Para farm�cias</h3>
         <p class="text-gray-600 leading-relaxed">
-            Organize catálogo, estoque e preços em um painel profissional com dados atualizados.
+            Organize cat�logo, estoque e pre�os em um painel profissional com dados atualizados.
         </p>
     </article>
 
@@ -190,40 +192,40 @@
     <div class="grid md:grid-cols-3 gap-5">
         <div class="bg-white border border-gray-200 rounded-xl p-5">
             <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-ideBlueDark text-white font-bold mb-3">1</span>
-            <h3 class="font-bold text-ideBlueDark mb-2">Pesquise o fármaco</h3>
-            <p class="text-sm text-gray-600">Digite o nome do medicamento e visualize opções disponíveis perto de si.</p>
+            <h3 class="font-bold text-ideBlueDark mb-2">Pesquise o f�rmaco</h3>
+            <p class="text-sm text-gray-600">Digite o nome do medicamento e visualize op��es dispon�veis perto de si.</p>
         </div>
         <div class="bg-white border border-gray-200 rounded-xl p-5">
             <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-ideBlueDark text-white font-bold mb-3">2</span>
             <h3 class="font-bold text-ideBlueDark mb-2">Compare e escolha</h3>
-            <p class="text-sm text-gray-600">Analise preço, estoque, horário de funcionamento e localização no mapa.</p>
+            <p class="text-sm text-gray-600">Analise pre�o, estoque, hor�rio de funcionamento e localiza��o no mapa.</p>
         </div>
         <div class="bg-white border border-gray-200 rounded-xl p-5">
             <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-ideBlueDark text-white font-bold mb-3">3</span>
-            <h3 class="font-bold text-ideBlueDark mb-2">Reserve com segurança</h3>
-            <p class="text-sm text-gray-600">Ao decidir, inicie sessão e conclua a reserva para levantamento na farmácia.</p>
+            <h3 class="font-bold text-ideBlueDark mb-2">Reserve com seguran�a</h3>
+            <p class="text-sm text-gray-600">Ao decidir, inicie sess�o e conclua a reserva para levantamento na farm�cia.</p>
         </div>
     </div>
 </section>
 
 <section class="grid lg:grid-cols-2 gap-6 mb-2">
     <article class="card-pro p-6 lg:p-8 bg-white">
-        <h3 class="text-2xl font-extrabold text-ideBlueDark mb-3">Farmácia parceira IdeFarm</h3>
+        <h3 class="text-2xl font-extrabold text-ideBlueDark mb-3">Farm�cia</h3>
         <p class="text-gray-600 mb-5">
-            Integre sua farmácia na rede, aumente visibilidade e gerencie o catálogo com dados em tempo real.
+            Integre sua farm�cia na rede, aumente visibilidade e gerencie o cat�logo com dados em tempo real.
         </p>
         <a href="<?php echo e(route('register.pharmacy')); ?>"
             class="inline-flex items-center bg-ideBlueDark text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-ideBlue transition">
-            Cadastrar farmácia
+            Cadastrar farm�cia
         </a>
     </article>
 
     <article class="card-pro p-6 lg:p-8">
         <h3 class="text-2xl font-extrabold text-ideBlueDark mb-3">Qualidade e confianca</h3>
         <ul class="space-y-2 text-sm text-gray-700">
-            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-green-600 mt-0.5"></i>Resultados com endereço e horario da farmácia.</li>
-            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-green-600 mt-0.5"></i>Comparacao de disponibilidade por estabelecimento.</li>
-            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-green-600 mt-0.5"></i>Fluxo de reserva com autenticacao para mais segurança.</li>
+            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-[#F2A93B] mt-0.5"></i>Resultados com endere�o e horario da farm�cia.</li>
+            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-[#F2A93B] mt-0.5"></i>Comparacao de disponibilidade por estabelecimento.</li>
+            <li class="flex items-start gap-2"><i class="bi bi-check-circle-fill text-[#F2A93B] mt-0.5"></i>Fluxo de reserva com autenticacao para mais seguran�a.</li>
         </ul>
     </article>
 </section>
@@ -231,7 +233,7 @@
 
 <?php $__env->startPush('scripts'); ?>
 <script id="home-search-suggestions-data" type="application/json">
-<?php echo json_encode(collect($searchSuggestions ?? [])->take(8)->values(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
+<?php echo json_encode(collect($searchSuggestions ?? [])->take(5)->values(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
 
 </script>
 <script>

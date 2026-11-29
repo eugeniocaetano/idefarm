@@ -8,6 +8,14 @@
 
     <title>@yield('title', 'IdeFarm | Farmácia')</title>
 
+    @php
+        $faviconIcoUrl = asset('favicon.ico') . '?v=' . (@filemtime(public_path('favicon.ico')) ?: time());
+        $faviconPngUrl = asset('imagens/ideLogo.png') . '?v=' . (@filemtime(public_path('imagens/ideLogo.png')) ?: time());
+    @endphp
+    <link rel="shortcut icon" href="{{ $faviconIcoUrl }}">
+    <link rel="icon" type="image/x-icon" href="{{ $faviconIcoUrl }}">
+    <link rel="icon" type="image/png" href="{{ $faviconPngUrl }}">
+    <link rel="apple-touch-icon" href="{{ $faviconPngUrl }}">
     @vite(['resources/css/admin.css', 'resources/js/app.js'])
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
@@ -86,6 +94,14 @@
         })();
     </script>
 
+    <style>
+        @keyframes ideReloadSpin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+
     @stack('head')
 </head>
 
@@ -100,8 +116,18 @@
             $store.sidebar.isMobileOpen = false;
             $store.sidebar.isExpanded = true;
         }
-    };
-    window.addEventListener('resize', checkMobile);">
+     };
+     window.addEventListener('resize', checkMobile);">
+
+    <div id="pageReloadOverlay"
+        style="position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,.72);backdrop-filter:blur(2px);">
+        <div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;box-shadow:0 12px 28px rgba(15,23,42,.18);max-width:min(92vw,460px);">
+            <span style="display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;border-radius:999px;background:#dbeafe;color:#1d4ed8;">
+                <i class="bi bi-arrow-repeat" style="animation:ideReloadSpin .9s linear infinite;"></i>
+            </span>
+            <p id="pageReloadOverlayText" style="margin:0;color:#1f2937;font-size:14px;font-weight:600;">A processar...</p>
+        </div>
+    </div>
 
     <div class="pharmacy-shell min-h-screen xl:flex">
         @include('admin.partials.backdrop')
@@ -122,7 +148,14 @@
 
     <script>
         (() => {
-            const normalize = (value) => String(value || '').toLowerCase().trim();
+            const tablePaginations = new Map();
+            const clientPageSize = 8;
+            const normalize = (value) => String(value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
             const resolveById = (scope, id) => {
                 if (!id) return null;
                 if (scope && typeof scope.getElementById === 'function') {
@@ -136,6 +169,171 @@
             const toDate = (year, month, day, hour = 0, minute = 0, second = 0) => {
                 const parsed = new Date(year, month - 1, day, hour, minute, second, 0);
                 return Number.isNaN(parsed.getTime()) ? null : parsed;
+            };
+            const buildPageButtons = (state) => {
+                const { pageButtons, totalPages, currentPage } = state;
+                if (!pageButtons) return;
+                pageButtons.innerHTML = '';
+
+                const pages = [];
+                if (totalPages <= 7) {
+                    for (let i = 1; i <= totalPages; i += 1) {
+                        pages.push(i);
+                    }
+                } else {
+                    pages.push(1);
+                    let start = Math.max(2, currentPage - 1);
+                    let end = Math.min(totalPages - 1, currentPage + 1);
+                    if (start > 2) pages.push('...');
+                    for (let i = start; i <= end; i += 1) pages.push(i);
+                    if (end < totalPages - 1) pages.push('...');
+                    pages.push(totalPages);
+                }
+
+                pages.forEach((page) => {
+                    if (page === '...') {
+                        const ellipsis = document.createElement('span');
+                        ellipsis.className = 'px-2 py-1 text-xs text-gray-400';
+                        ellipsis.textContent = '...';
+                        pageButtons.appendChild(ellipsis);
+                        return;
+                    }
+
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.dataset.page = String(page);
+                    button.textContent = String(page);
+                    button.className = page === currentPage
+                        ? 'inline-flex h-8 min-w-8 items-center justify-center rounded-md bg-ideBlue px-2 text-xs font-semibold text-white'
+                        : 'inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-gray-300 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50';
+                    pageButtons.appendChild(button);
+                });
+            };
+            const hasServerPagination = (table) => {
+                const shell = table.closest('section, article, .rounded-2xl, .card, .bg-white') || table.parentElement;
+                if (!shell) return false;
+                const navs = Array.from(shell.querySelectorAll('nav[role="navigation"]'));
+                return navs.some((nav) => nav.querySelector('a.js-admin-paginator-link, [aria-current="page"], .pagination'));
+            };
+            const renderTablePagination = (state) => {
+                const visibleRows = state.rows.filter((row) => !row.classList.contains('hidden'));
+                state.totalPages = Math.max(1, Math.ceil(visibleRows.length / state.pageSize));
+                if (state.currentPage > state.totalPages) {
+                    state.currentPage = state.totalPages;
+                }
+                if (state.currentPage < 1) {
+                    state.currentPage = 1;
+                }
+
+                const start = (state.currentPage - 1) * state.pageSize;
+                const end = start + state.pageSize;
+
+                let visibleCursor = 0;
+                state.rows.forEach((row) => {
+                    if (row.classList.contains('hidden')) {
+                        row.style.display = '';
+                        return;
+                    }
+
+                    const inPage = visibleCursor >= start && visibleCursor < end;
+                    row.style.display = inPage ? '' : 'none';
+                    visibleCursor += 1;
+                });
+
+                if (state.info) {
+                    state.info.textContent = `Pagina ${state.currentPage} de ${state.totalPages}`;
+                }
+                if (state.prev) {
+                    const disabled = state.currentPage <= 1;
+                    state.prev.disabled = disabled;
+                    state.prev.classList.toggle('opacity-50', disabled);
+                    state.prev.classList.toggle('cursor-not-allowed', disabled);
+                }
+                if (state.next) {
+                    const disabled = state.currentPage >= state.totalPages;
+                    state.next.disabled = disabled;
+                    state.next.classList.toggle('opacity-50', disabled);
+                    state.next.classList.toggle('cursor-not-allowed', disabled);
+                }
+
+                buildPageButtons(state);
+            };
+            const initTablePagination = (table, scope = document) => {
+                if (!(table instanceof HTMLTableElement)) return;
+                if (table.dataset.disableClientPagination === '1') return;
+                if (hasServerPagination(table)) return;
+
+                const tbody = table.querySelector('tbody');
+                if (!tbody) return;
+
+                const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
+                if (rows.length <= clientPageSize) return;
+
+                let state = tablePaginations.get(table.id);
+                if (!state) {
+                    const controls = document.createElement('div');
+                    controls.className = 'mt-3 flex flex-wrap items-center justify-end gap-2 text-sm';
+                    controls.innerHTML = `
+                        <button type="button" data-page-action="prev" class="inline-flex h-8 items-center justify-center rounded-md border border-gray-300 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50">Anterior</button>
+                        <span data-page-info class="text-xs font-semibold text-gray-600">Pagina 1 de 1</span>
+                        <div data-page-buttons class="inline-flex items-center gap-1"></div>
+                        <button type="button" data-page-action="next" class="inline-flex h-8 items-center justify-center rounded-md border border-gray-300 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50">Proxima</button>
+                    `;
+
+                    const host = table.closest('.overflow-x-auto') ?? table.parentElement;
+                    if (!host) return;
+                    host.insertAdjacentElement('afterend', controls);
+
+                    state = {
+                        tableId: table.id,
+                        table,
+                        rows,
+                        pageSize: clientPageSize,
+                        currentPage: 1,
+                        totalPages: 1,
+                        controls,
+                        prev: controls.querySelector('[data-page-action="prev"]'),
+                        next: controls.querySelector('[data-page-action="next"]'),
+                        info: controls.querySelector('[data-page-info]'),
+                        pageButtons: controls.querySelector('[data-page-buttons]'),
+                    };
+
+                    state.prev?.addEventListener('click', () => {
+                        if (state.currentPage <= 1) return;
+                        state.currentPage -= 1;
+                        renderTablePagination(state);
+                    });
+                    state.next?.addEventListener('click', () => {
+                        if (state.currentPage >= state.totalPages) return;
+                        state.currentPage += 1;
+                        renderTablePagination(state);
+                    });
+                    state.pageButtons?.addEventListener('click', (event) => {
+                        const button = event.target instanceof Element ? event.target.closest('button[data-page]') : null;
+                        if (!button) return;
+                        const page = Number(button.dataset.page || '1');
+                        if (!Number.isFinite(page)) return;
+                        state.currentPage = Math.max(1, page);
+                        renderTablePagination(state);
+                    });
+
+                    tablePaginations.set(table.id, state);
+                } else {
+                    state.table = table;
+                    state.rows = rows;
+                }
+
+                renderTablePagination(state);
+            };
+            const applyTablePagination = (tableId = '') => {
+                if (tableId) {
+                    const state = tablePaginations.get(tableId);
+                    if (state) {
+                        renderTablePagination(state);
+                    }
+                    return;
+                }
+                tablePaginations.forEach((state) => renderTablePagination(state));
             };
             const tryParseDate = (rawValue) => {
                 const raw = String(rawValue || '').trim();
@@ -217,19 +415,22 @@
                 }
 
                 const wrapper = document.createElement('div');
-                wrapper.className = 'flex flex-wrap items-center gap-2';
+                wrapper.className = 'table-filter-date-range flex flex-wrap items-center gap-2';
                 wrapper.innerHTML = `
+                    <span class="table-filter-date-label text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Periodo
+                    </span>
                     <input type="date"
                            data-table-date-start
                            aria-label="Data inicial"
-                           class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                           class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
                     <input type="date"
                            data-table-date-end
                            aria-label="Data final"
-                           class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                           class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
                     <button type="button"
                             data-table-date-clear
-                            class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                            class="table-filter-date-clear inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                         Limpar datas
                     </button>
                 `;
@@ -240,6 +441,185 @@
                 dateClearButton = block.querySelector('[data-table-date-clear]');
 
                 return { dateStartInput, dateEndInput, dateClearButton };
+            };
+            const clearFilterGroupValues = (group) => {
+                if (!group) return;
+
+                group.querySelectorAll('select[data-table-filter]').forEach((select) => {
+                    if (select.value !== '') {
+                        select.value = '';
+                    }
+                });
+                const start = group.querySelector('[data-table-date-start]');
+                const end = group.querySelector('[data-table-date-end]');
+                if (start && start.value !== '') {
+                    start.value = '';
+                }
+                if (end && end.value !== '') {
+                    end.value = '';
+                }
+            };
+            const groupHasFilterValue = (group) => {
+                if (!group) return false;
+                const hasSelectValue = Array.from(group.querySelectorAll('select[data-table-filter]'))
+                    .some((select) => String(select.value || '').trim() !== '');
+                if (hasSelectValue) return true;
+
+                const start = group.querySelector('[data-table-date-start]');
+                const end = group.querySelector('[data-table-date-end]');
+                return String(start?.value || '').trim() !== '' || String(end?.value || '').trim() !== '';
+            };
+            const groupFilterLabel = (group, index) => {
+                if (!group) return `Filtro ${index + 1}`;
+                if (group.dataset.filterLabel) {
+                    return group.dataset.filterLabel;
+                }
+                if (group.classList.contains('table-filter-date-range')) {
+                    return 'Periodo';
+                }
+
+                const label = group.querySelector('label');
+                if (label) {
+                    const labelText = String(label.textContent || '').trim();
+                    if (labelText) return labelText;
+                }
+
+                const select = group.querySelector('select[data-table-filter]');
+                if (select) {
+                    if (select.dataset.filterLabel) {
+                        return select.dataset.filterLabel;
+                    }
+                    const firstOption = String(select.options?.[0]?.textContent || '').trim();
+                    if (firstOption) {
+                        const cleaned = firstOption
+                            .replace(/:.*$/u, '')
+                            .replace(/^todos?(?:\s+os?)?\s+/iu, '')
+                            .trim();
+                        if (cleaned) return cleaned;
+                    }
+                }
+
+                return `Filtro ${index + 1}`;
+            };
+            const maybeEnableFilterSwitcher = (block, applyFilters) => {
+                if (!block || block.dataset.filterSwitcherReady === '1') return;
+                if (block.dataset.skipFilterSwitcher === '1') {
+                    block.dataset.filterSwitcherReady = '1';
+                    return;
+                }
+                if (block.querySelector('[data-users-filter-toggle]')) {
+                    block.dataset.filterSwitcherReady = '1';
+                    return;
+                }
+
+                const groups = [];
+                const seenGroups = new Set();
+                const nodes = Array.from(block.querySelectorAll('select[data-table-filter], .table-filter-date-range'));
+                nodes.forEach((node) => {
+                    if (node instanceof HTMLSelectElement) {
+                        if (node.closest('[data-table-filter-switcher]')) return;
+                        let group = node.closest('[data-filter-group]');
+                        if (!group) {
+                            const parent = node.parentElement;
+                            if (!parent) return;
+                            const wrapper = document.createElement('div');
+                            wrapper.className = 'table-filter-group inline-flex items-center gap-2';
+                            wrapper.setAttribute('data-filter-group', '1');
+
+                            const prev = node.previousElementSibling;
+                            const shouldMoveLabel = prev
+                                && prev.tagName === 'LABEL'
+                                && (!prev.getAttribute('for') || prev.getAttribute('for') === node.id);
+                            if (shouldMoveLabel) {
+                                parent.insertBefore(wrapper, prev);
+                                wrapper.appendChild(prev);
+                                wrapper.appendChild(node);
+                            } else {
+                                parent.insertBefore(wrapper, node);
+                                wrapper.appendChild(node);
+                            }
+                            group = wrapper;
+                        }
+                        if (!group || seenGroups.has(group) || group.closest('[data-table-filter-switcher]')) return;
+                        seenGroups.add(group);
+                        groups.push(group);
+                        return;
+                    }
+
+                    if (!(node instanceof HTMLElement)) return;
+                    if (seenGroups.has(node) || node.closest('[data-table-filter-switcher]')) return;
+                    seenGroups.add(node);
+                    groups.push(node);
+                });
+
+                if (groups.length <= 1) {
+                    block.dataset.filterSwitcherReady = '1';
+                    return;
+                }
+
+                const switcher = document.createElement('div');
+                switcher.className = 'table-filter-switcher inline-flex items-center gap-2';
+                switcher.setAttribute('data-table-filter-switcher', '1');
+                switcher.innerHTML = `
+                    <label class="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Filtrar por
+                    </label>
+                    <select class="h-10 min-w-[10rem] rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none"></select>
+                `;
+                const switcherSelect = switcher.querySelector('select');
+                if (!switcherSelect) {
+                    block.dataset.filterSwitcherReady = '1';
+                    return;
+                }
+
+                groups.forEach((group, index) => {
+                    const key = `filter_${index}`;
+                    group.dataset.filterGroupKey = key;
+                    const option = document.createElement('option');
+                    option.value = key;
+                    option.textContent = groupFilterLabel(group, index);
+                    switcherSelect.appendChild(option);
+                });
+
+                const searchHost = block.querySelector('.table-filter-search')
+                    || block.querySelector('[data-table-search]')?.closest('.relative')
+                    || block.querySelector('[data-table-search]')?.parentElement;
+                if (searchHost && searchHost.parentElement === block) {
+                    block.insertBefore(switcher, searchHost.nextSibling);
+                } else {
+                    block.prepend(switcher);
+                }
+
+                const setActiveGroup = (key, clearOthers = true) => {
+                    groups.forEach((group) => {
+                        const isActive = group.dataset.filterGroupKey === key;
+                        if (isActive) {
+                            group.style.removeProperty('display');
+                            return;
+                        }
+
+                        group.style.display = 'none';
+                        if (clearOthers) {
+                            clearFilterGroupValues(group);
+                        }
+                    });
+                    applyFilters();
+                };
+
+                const preferredGroup = groups.find((group) => groupHasFilterValue(group)) || groups[0];
+                const preferredKey = preferredGroup?.dataset.filterGroupKey || groups[0]?.dataset.filterGroupKey || '';
+                if (preferredKey) {
+                    switcherSelect.value = preferredKey;
+                    setActiveGroup(preferredKey, true);
+                }
+
+                switcherSelect.addEventListener('change', () => {
+                    const nextKey = switcherSelect.value || '';
+                    if (!nextKey) return;
+                    setActiveGroup(nextKey, true);
+                });
+
+                block.dataset.filterSwitcherReady = '1';
             };
 
             const initFilterBlock = (block, scope = document) => {
@@ -304,6 +684,7 @@
 
                         row.classList.toggle('hidden', !visible);
                     });
+                    applyTablePagination(tableId);
                 };
 
                 if (searchInput && searchInput.dataset.filterBound !== '1') {
@@ -340,6 +721,8 @@
                     });
                     dateClearButton.dataset.filterBound = '1';
                 }
+
+                maybeEnableFilterSwitcher(block, applyFilters);
                 applyFilters();
             };
 
@@ -358,16 +741,16 @@
                 if (!host) return null;
 
                 const wrapper = document.createElement('div');
-                wrapper.className = 'mb-3 flex flex-wrap items-center gap-2';
+                wrapper.className = 'mb-3 table-filter-toolbar flex flex-wrap items-center gap-2';
                 wrapper.setAttribute('data-pharmacy-table-filter', '');
                 wrapper.setAttribute('data-table-id', tableId);
                 wrapper.innerHTML = `
-                    <div class="relative">
+                    <div class="relative table-filter-search">
                         <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
                         <input type="text"
                                data-table-search
                                placeholder="Pesquisar na tabela"
-                               class="h-10 w-72 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                               class="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
                     </div>
                 `;
                 host.insertBefore(wrapper, host.firstChild);
@@ -381,10 +764,19 @@
                     if (block) {
                         initFilterBlock(block, scope);
                     }
+                    initTablePagination(table, scope);
                 });
+            };
+            window.initPharmacyTablePagination = (scope = document) => {
+                scope.querySelectorAll('table').forEach((table) => initTablePagination(table, scope));
+            };
+            window.applyPharmacyTablePagination = (tableId = '') => {
+                applyTablePagination(tableId);
             };
 
             window.initPharmacyTableFilters(document);
+            window.initPharmacyTablePagination(document);
+            window.applyPharmacyTablePagination();
         })();
     </script>
 
@@ -439,12 +831,67 @@
                 });
             };
 
+            const ensureResponsiveTables = (scope = document) => {
+                const root = scope.querySelector(contentShellSelector) || scope;
+                root.querySelectorAll('table').forEach((table) => {
+                    if (!(table instanceof HTMLTableElement)) return;
+                    if (table.dataset.responsiveReady === '1') return;
+
+                    const parent = table.parentElement;
+                    if (!parent) return;
+
+                    if (!table.closest('.overflow-x-auto')) {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'overflow-x-auto';
+                        parent.insertBefore(wrapper, table);
+                        wrapper.appendChild(table);
+                    }
+
+                    const columns = table.querySelectorAll('thead th').length;
+                    if (columns >= 5 && !table.style.minWidth) {
+                        table.style.minWidth = '640px';
+                    }
+
+                    table.dataset.responsiveReady = '1';
+                });
+            };
+
+            const reloadOverlay = document.getElementById('pageReloadOverlay');
+            const reloadOverlayText = document.getElementById('pageReloadOverlayText');
+            let reloadFeedbackTimer = null;
+            const showReloadFeedback = (message = 'A processar...') => {
+                if (!reloadOverlay) return;
+                if (reloadOverlayText) {
+                    reloadOverlayText.textContent = String(message || 'A processar...');
+                }
+                reloadOverlay.style.display = 'flex';
+                if (reloadFeedbackTimer) {
+                    window.clearTimeout(reloadFeedbackTimer);
+                }
+                reloadFeedbackTimer = window.setTimeout(() => {
+                    hideReloadFeedback();
+                }, 12000);
+            };
+            const hideReloadFeedback = () => {
+                if (!reloadOverlay) return;
+                if (reloadFeedbackTimer) {
+                    window.clearTimeout(reloadFeedbackTimer);
+                    reloadFeedbackTimer = null;
+                }
+                reloadOverlay.style.display = 'none';
+            };
+            window.showReloadFeedback = showReloadFeedback;
+            window.hideReloadFeedback = hideReloadFeedback;
+            window.addEventListener('beforeunload', () => showReloadFeedback('A processar...'));
+            window.addEventListener('pageshow', () => hideReloadFeedback());
+
             const replacePageFromHtml = (html, url, pushHistory = true) => {
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 const nextContent = doc.querySelector(contentShellSelector);
                 const currentContent = document.querySelector(contentShellSelector);
                 if (!nextContent || !currentContent) {
+                    showReloadFeedback('A processar...');
                     window.location.href = url;
                     return;
                 }
@@ -467,7 +914,11 @@
 
                 runAjaxPageScripts(doc);
                 markAjaxCrudForms(document);
+                ensureResponsiveTables(document);
                 window.initPharmacyTableFilters?.(document);
+                window.initPharmacyTablePagination?.(document);
+                window.applyPharmacyTablePagination?.();
+                hideReloadFeedback();
             };
 
             const ajaxNavigate = async (url, pushHistory = true) => {
@@ -480,6 +931,7 @@
                     credentials: 'same-origin',
                 });
                 if (!response.ok) {
+                    showReloadFeedback('A processar...');
                     window.location.href = url;
                     return;
                 }
@@ -493,10 +945,133 @@
                 const href = anchor.getAttribute('href') || '';
                 if (!href || href.startsWith('#') || anchor.target === '_blank') return;
                 event.preventDefault();
+                showReloadFeedback('A processar...');
                 ajaxNavigate(href).catch(() => {
+                    showReloadFeedback('A processar...');
                     window.location.href = href;
                 });
             });
+
+            const showAjaxFeedback = (message, type = 'success') => {
+                const safeMessage = String(message || '').trim();
+                if (!safeMessage) return;
+                const escapeHtml = (value) => String(value)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+
+                const existing = document.getElementById('ajax-feedback-toast');
+                if (existing) existing.remove();
+
+                const isError = type === 'error';
+                const toast = document.createElement('div');
+                toast.id = 'ajax-feedback-toast';
+                toast.setAttribute('role', 'status');
+                toast.setAttribute('aria-live', 'polite');
+                toast.style.cssText = [
+                    'position:fixed',
+                    'top:80px',
+                    'right:20px',
+                    'z-index:99999',
+                    'min-width:280px',
+                    'max-width:420px',
+                    'border-radius:12px',
+                    'border:1px solid ' + (isError ? '#fecaca' : '#bbf7d0'),
+                    'background:' + (isError ? '#fef2f2' : '#f0fdf4'),
+                    'box-shadow:0 12px 28px rgba(15,23,42,.18)',
+                    'padding:12px 14px',
+                    'opacity:0',
+                    'transform:translateY(-8px)',
+                    'transition:opacity .25s ease, transform .25s ease',
+                ].join(';');
+                toast.innerHTML = `
+                    <div style="display:flex;gap:10px;align-items:flex-start;">
+                        <span style="display:inline-flex;width:28px;height:28px;border-radius:9999px;align-items:center;justify-content:center;background:${isError ? '#fee2e2' : '#dcfce7'};color:${isError ? '#b91c1c' : '#166534'};font-size:14px;">
+                            <i class="bi ${isError ? 'bi-x-lg' : 'bi-check-lg'}"></i>
+                        </span>
+                        <div style="min-width:0;">
+                            <p style="margin:0;font-size:13px;font-weight:700;color:${isError ? '#991b1b' : '#166534'};">
+                                ${isError ? 'Falha na operacao' : 'Operacao concluida'}
+                            </p>
+                            <p style="margin:2px 0 0 0;font-size:13px;color:${isError ? '#7f1d1d' : '#166534'};word-break:break-word;">
+                                ${escapeHtml(safeMessage)}
+                            </p>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(toast);
+                requestAnimationFrame(() => {
+                    toast.style.opacity = '1';
+                    toast.style.transform = 'translateY(0)';
+                });
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(-8px)';
+                    setTimeout(() => toast.remove(), 260);
+                }, 3200);
+            };
+
+            const extractAjaxMessage = (payload, fallback = '') => {
+                if (!payload || typeof payload !== 'object') return fallback;
+                const message = [payload.message, payload.status, payload.error]
+                    .find((value) => typeof value === 'string' && value.trim() !== '');
+                if (message) return message.trim();
+
+                if (payload.errors && typeof payload.errors === 'object') {
+                    const firstError = Object.values(payload.errors)
+                        .flat()
+                        .find((value) => typeof value === 'string' && value.trim() !== '');
+                    if (firstError) return String(firstError).trim();
+                }
+
+                return fallback;
+            };
+
+            const extractHtmlStatusMessage = (html, fallback = '') => {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(String(html || ''), 'text/html');
+                const flashMessage = doc.querySelector('#statusToast p:last-child')?.textContent?.trim();
+                if (flashMessage) return flashMessage;
+
+                const validationMessage = doc.querySelector('.invalid-feedback, .text-red-500, .text-red-600')?.textContent?.trim();
+                if (validationMessage) return validationMessage;
+
+                return fallback;
+            };
+
+            const setAjaxSubmittingState = (form, submitting) => {
+                const submitControls = Array.from(form.querySelectorAll('button[type="submit"], input[type="submit"]'));
+                submitControls.forEach((control) => {
+                    const element = control;
+                    if (submitting) {
+                        if (element.dataset.ajaxSubmitting === '1') return;
+                        element.dataset.ajaxSubmitting = '1';
+                        element.dataset.ajaxOriginalText = element.tagName === 'INPUT'
+                            ? (element.value || '')
+                            : (element.innerHTML || '');
+                        element.disabled = true;
+                        if (element.tagName === 'INPUT') {
+                            element.value = 'Processando...';
+                        } else {
+                            element.innerHTML = '<span class="inline-flex items-center gap-2"><i class="bi bi-hourglass-split"></i><span>Processando...</span></span>';
+                        }
+                        return;
+                    }
+
+                    if (element.dataset.ajaxSubmitting !== '1') return;
+                    element.disabled = false;
+                    if (element.tagName === 'INPUT') {
+                        element.value = element.dataset.ajaxOriginalText || element.value;
+                    } else {
+                        element.innerHTML = element.dataset.ajaxOriginalText || element.innerHTML;
+                    }
+                    delete element.dataset.ajaxSubmitting;
+                    delete element.dataset.ajaxOriginalText;
+                });
+            };
 
             document.addEventListener('submit', (event) => {
                 const form = event.target;
@@ -507,6 +1082,7 @@
                 const action = form.getAttribute('action') || window.location.href;
                 const method = (form.getAttribute('method') || 'POST').toUpperCase();
                 const formData = new FormData(form);
+                setAjaxSubmittingState(form, true);
 
                 fetch(action, {
                     method,
@@ -520,25 +1096,48 @@
                     .then(async (response) => {
                         const contentType = response.headers.get('content-type') || '';
                         if (contentType.includes('application/json')) {
+                            const payload = await response.json().catch(() => ({}));
+                            const message = extractAjaxMessage(payload, response.ok
+                                ? 'Operacao concluida com sucesso.'
+                                : 'Nao foi possivel concluir a operacao.');
+                            if (!response.ok) {
+                                showAjaxFeedback(message, 'error');
+                                return;
+                            }
                             await ajaxNavigate(window.location.href, false);
+                            showAjaxFeedback(message, 'success');
                             return;
                         }
 
                         const html = await response.text();
                         replacePageFromHtml(html, window.location.href, false);
+                        const message = extractHtmlStatusMessage(html, response.ok
+                            ? 'Operacao concluida com sucesso.'
+                            : 'Nao foi possivel concluir a operacao.');
+                        showAjaxFeedback(message, response.ok ? 'success' : 'error');
                     })
                     .catch(() => {
+                        showReloadFeedback('A processar...');
+                        showAjaxFeedback('Erro de rede. Tentando concluir a operacao.', 'error');
                         form.submit();
+                    })
+                    .finally(() => {
+                        setAjaxSubmittingState(form, false);
                     });
             });
 
             window.addEventListener('popstate', () => {
                 ajaxNavigate(window.location.href, false).catch(() => {
+                    showReloadFeedback('A processar...');
                     window.location.reload();
                 });
             });
 
             markAjaxCrudForms(document);
+            ensureResponsiveTables(document);
+            window.initPharmacyTableFilters?.(document);
+            window.initPharmacyTablePagination?.(document);
+            window.applyPharmacyTablePagination?.();
         })();
     </script>
 
@@ -547,3 +1146,4 @@
 </body>
 
 </html>
+

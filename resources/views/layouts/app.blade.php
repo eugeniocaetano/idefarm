@@ -6,6 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'IdeFarm')</title>
+    @php
+        $faviconIcoUrl = asset('favicon.ico') . '?v=' . (@filemtime(public_path('favicon.ico')) ?: time());
+        $faviconPngUrl = asset('imagens/ideLogo.png') . '?v=' . (@filemtime(public_path('imagens/ideLogo.png')) ?: time());
+    @endphp
+    <link rel="shortcut icon" href="{{ $faviconIcoUrl }}">
+    <link rel="icon" type="image/x-icon" href="{{ $faviconIcoUrl }}">
+    <link rel="icon" type="image/png" href="{{ $faviconPngUrl }}">
+    <link rel="apple-touch-icon" href="{{ $faviconPngUrl }}">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -29,11 +37,21 @@
             font-family: "Outfit", sans-serif;
         }
 
+        html,
         body {
-            margin: 0;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        html {
+            background: var(--page-bg);
+        }
+
+        body {
             font-family: "Outfit", sans-serif;
             background: var(--page-bg);
             color: var(--page-fg);
+            min-height: 100vh;
         }
 
         body.theme-dark {
@@ -123,9 +141,25 @@
             color: #fff !important;
         }
 
-        body.theme-dark header {
+        body.theme-dark .site-header {
             background: rgba(15, 23, 42, 0.95) !important;
             border-color: #1f2937 !important;
+        }
+
+        body.navbar-open {
+            overflow: hidden;
+        }
+
+        .site-header {
+            margin-top: 0;
+            background: #ffffff !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+
+        .site-header + *,
+        .site-header + #mobileSidebarContainer + * {
+            margin-top: 0 !important;
         }
 
         body.theme-dark #navbarProfileMenu,
@@ -290,6 +324,97 @@
             color: #f8fafc;
         }
 
+        .mobile-nav-overlay {
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 220ms ease, visibility 220ms ease;
+        }
+
+        .mobile-nav-overlay.is-open {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .mobile-nav-drawer {
+            transform: translateX(100%);
+            transition: transform 260ms ease;
+        }
+
+        .mobile-nav-drawer.is-open {
+            transform: translateX(0);
+        }
+
+        .mobile-nav-link {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            border-radius: 1rem;
+            padding: 0.95rem 1rem;
+            color: #0F2F6B;
+            font-weight: 700;
+            transition: background 180ms ease, color 180ms ease;
+        }
+
+        .mobile-nav-link:hover,
+        .mobile-nav-link-active {
+            background: #F2A93B;
+            color: #0b2e5b;
+        }
+
+        .mobile-nav-submenu {
+            display: grid;
+            gap: 0.55rem;
+            margin-top: 1rem;
+            padding-left: 0.85rem;
+            border-left: 2px solid rgba(15, 47, 107, 0.12);
+        }
+
+        .mobile-nav-submenu-link {
+            display: block;
+            border-radius: 0.85rem;
+            padding: 0.8rem 0.95rem;
+            color: #35507d;
+            font-size: 0.95rem;
+            font-weight: 600;
+            transition: background 180ms ease, color 180ms ease;
+        }
+
+        .mobile-nav-submenu-link:hover,
+        .mobile-nav-submenu-link-active {
+            background: rgba(242, 169, 59, 0.16);
+            color: #0b2e5b;
+        }
+
+        body.theme-dark .mobile-nav-drawer {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+
+        body.theme-dark .mobile-nav-link {
+            color: #e2e8f0;
+        }
+
+        body.theme-dark .mobile-nav-link:hover,
+        body.theme-dark .mobile-nav-link-active {
+            background: #1f2937;
+            color: #f8fafc;
+        }
+
+        body.theme-dark .mobile-nav-submenu {
+            border-left-color: rgba(148, 163, 184, 0.35);
+        }
+
+        body.theme-dark .mobile-nav-submenu-link {
+            color: #cbd5e1;
+        }
+
+        body.theme-dark .mobile-nav-submenu-link:hover,
+        body.theme-dark .mobile-nav-submenu-link-active {
+            background: #1e293b;
+            color: #f8fafc;
+        }
+
         .navbar-avatar {
             width: 42px;
             height: 42px;
@@ -338,6 +463,15 @@
             color: #0b2e5b;
         }
 
+        .navbar-menu-link-danger {
+            color: #dc2626 !important;
+        }
+
+        .navbar-menu-link-danger:hover {
+            background: #fee2e2 !important;
+            color: #b91c1c !important;
+        }
+
         body.theme-dark .navbar-menu {
             background: #0f172a;
             border-color: #334155;
@@ -352,6 +486,17 @@
             background: #1f2937;
             color: #f8fafc;
         }
+
+        body.theme-dark .navbar-menu-link-danger:hover {
+            background: rgba(127, 29, 29, 0.45) !important;
+            color: #fecaca !important;
+        }
+
+        @keyframes ideReloadSpin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
     </style>
 
     @stack('head')
@@ -359,140 +504,327 @@
 
 
 <body class="{{ auth()->check() && (bool) auth()->user()->dark_mode ? 'theme-dark' : '' }}">
+    <div id="pageReloadOverlay"
+        style="position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,.72);backdrop-filter:blur(2px);">
+        <div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;box-shadow:0 12px 28px rgba(15,23,42,.18);max-width:min(92vw,460px);">
+            <span style="display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;border-radius:999px;background:#dbeafe;color:#1d4ed8;">
+                <i class="bi bi-arrow-repeat" style="animation:ideReloadSpin .9s linear infinite;"></i>
+            </span>
+            <p id="pageReloadOverlayText" style="margin:0;color:#1f2937;font-size:14px;font-weight:600;">A processar...</p>
+        </div>
+    </div>
+
     @php
     $hideLayoutChrome = trim($__env->yieldContent('hide_layout_chrome')) === '1';
     $hideFooter = trim($__env->yieldContent('hide_footer')) === '1';
     $basicFooter = trim($__env->yieldContent('basic_footer')) === '1';
     $hideGuestLoginButton = trim($__env->yieldContent('hide_guest_login_button')) === '1';
     $fullWidthLayout = trim($__env->yieldContent('full_width')) === '1';
+    $publicNavLinks = [
+        [
+            'label' => 'Inicial',
+            'href' => route('index'),
+            'active' => request()->routeIs('index') || request()->routeIs('home'),
+        ],
+        [
+            'label' => 'Sobre',
+            'href' => route('about'),
+            'active' => request()->routeIs('about'),
+        ],
+    ];
+    $publicHelpLinks = [
+        [
+            'label' => 'Termos',
+            'href' => route('terms'),
+            'active' => request()->routeIs('terms'),
+        ],
+        [
+            'label' => 'Privacidade',
+            'href' => route('privacy'),
+            'active' => request()->routeIs('privacy'),
+        ],
+        [
+            'label' => 'Perguntas frequentes (FAQ)',
+            'href' => route('help.faq'),
+            'active' => request()->routeIs('help.faq'),
+        ],
+        [
+            'label' => 'Rastreamento da reserva',
+            'href' => route('help.tracking'),
+            'active' => request()->routeIs('help.tracking'),
+        ],
+        [
+            'label' => 'Segurança e privacidade',
+            'href' => route('help.security'),
+            'active' => request()->routeIs('help.security'),
+        ],
+    ];
+    $helpMenuActive = collect($publicHelpLinks)->contains(fn ($link) => $link['active']);
+    $user = auth()->user();
+    $isPatient = auth()->check() && in_array((string) ($user->role ?? ''), ['patient', 'paciente'], true);
+    $avatarUrl = !empty($user?->avatar_path)
+        ? \Illuminate\Support\Facades\Storage::url($user->avatar_path)
+        : null;
+    $userInitial = function_exists('mb_substr')
+        ? strtoupper(mb_substr((string) ($user?->name ?? 'P'), 0, 1, 'UTF-8'))
+        : strtoupper(substr((string) ($user?->name ?? 'P'), 0, 1));
+    $searchQuery = trim((string) request('q', ''));
     @endphp
 
     @if (! $hideLayoutChrome)
-    <header class="bg-white text-[#0F2F6B] py-4 px-10 flex justify-between items-center sticky top-0 z-50 border-b border-[#e5effa]">
-
-        <a href="{{ route('home') }}" class="flex items-center gap-4 group"> 
+    <header class="site-header sticky top-0 z-50 flex items-center justify-between gap-4 border-b border-[#e5effa] bg-white/95 px-4 py-3 text-[#0F2F6B] shadow-[0_8px_30px_rgba(15,47,107,0.06)] backdrop-blur sm:px-6 lg:px-8 xl:px-10">
+        <a href="{{ route('home') }}" class="flex min-w-0 items-center gap-3 group sm:gap-4">
             <img src="{{ asset('imagens/ideLogo.png') }}"
-                alt="IdeFarm Logo"                
-                class="h-14 lg:h-16 w-auto object-contain transition-transform group-hover:scale-105 duration-300">
+                alt="IdeFarm Logo"
+                class="h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-14 lg:h-16">
 
-            <div class="flex flex-col justify-center">
-                <span class="text-3xl lg:text-4xl font-black tracking-tight leading-none">
+            <div class="flex min-w-0 flex-col justify-center">
+                <span class="text-2xl font-black tracking-tight leading-none sm:text-3xl lg:text-4xl">
                     <span class="text-[#F2A93B]">iDe</span><span class="text-[#0F2F6B]">FaRm</span>
                 </span>
-                <span class="text-xs text-[#0F2F6B]/60 font-bold tracking-[0.2em] uppercase ml-1">
+                <span class="ml-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#0F2F6B]/60 sm:text-xs">
                     Moçambique
                 </span>
             </div>
         </a>
 
-        <div class="hidden md:flex gap-8 items-center font-medium">
-            <a href="{{ route('index') }}" class="header-nav-link {{ request()->routeIs('index', 'home') ? 'header-nav-link-active' : '' }}">Inicial</a>
-            <a href="{{ route('about') }}" class="header-nav-link {{ request()->routeIs('about') ? 'header-nav-link-active' : '' }}">Sobre</a>
+        <div class="hidden items-center gap-8 font-medium md:flex">
+            @foreach ($publicNavLinks as $navLink)
+            <a href="{{ $navLink['href'] }}" class="header-nav-link {{ $navLink['active'] ? 'header-nav-link-active' : '' }}">{{ $navLink['label'] }}</a>
+            @endforeach
             <div class="relative">
                 <button type="button"
                     id="helpMenuToggle"
-                    class="header-nav-link {{ request()->routeIs('help.*') ? 'header-nav-link-active' : '' }}"
+                    class="header-nav-link {{ $helpMenuActive ? 'header-nav-link-active' : '' }}"
                     aria-expanded="false"
                     aria-haspopup="true">
                     Ajuda <i class="bi bi-chevron-down text-xs"></i>
                 </button>
                 <div id="helpMenu" class="help-menu hidden" role="menu" aria-labelledby="helpMenuToggle">
-                <a href="{{ route('terms') }}" class="help-menu-link" role="menuitem">Termos</a>
-                <a href="{{ route('privacy') }}" class="help-menu-link" role="menuitem">Privacidade</a>
-                    <a href="{{ route('help.faq') }}" class="help-menu-link" role="menuitem">Perguntas frequentes (FAQ)</a>
-                    <a href="{{ route('help.tracking') }}" class="help-menu-link" role="menuitem">Rastreamento da reserva</a>
-                    <a href="{{ route('help.security') }}" class="help-menu-link" role="menuitem">Segurança e privacidade</a>
+                    @foreach ($publicHelpLinks as $helpLink)
+                    <a href="{{ $helpLink['href'] }}" class="help-menu-link" role="menuitem">{{ $helpLink['label'] }}</a>
+                    @endforeach
                 </div>
             </div>
         </div>
 
-        <div class="flex items-center gap-4">
-            <form action="{{ route("public.search") }}" method="GET" class="hidden lg:flex items-center border bg-white rounded-full shadow-2xl overflow-hidden p-0 h-11">
+        <div class="flex items-center gap-3 sm:gap-4">
+            <form action="{{ route('public.search') }}" method="GET" class="hidden h-11 items-center overflow-hidden rounded-full border bg-white p-0 shadow-2xl lg:flex">
                 <input
                     type="text"
                     name="q"
+                    value="{{ $searchQuery }}"
                     placeholder="Pesquise..."
-                    class="w-48 px-3 py-3  text-gray-800 focus:outline-none text-sm"
+                    class="w-48 px-3 py-3 text-sm text-gray-800 focus:outline-none"
                     required>
 
                 <button
                     type="submit"
-                    class="bg-ideBlueDark text-white px-6 py-3 hover:bg-blue-700 transition rounded-full font-bold flex items-center justify-center gap-2">
+                    class="flex items-center justify-center gap-2 rounded-full bg-ideBlueDark px-6 py-3 font-bold text-white transition hover:bg-blue-700">
                     <i class="bi bi-search"></i>
-
                 </button>
             </form>
 
+            <div class="hidden items-center gap-3 md:flex">
+                @guest
+                @if (! $hideGuestLoginButton)
+                <a href="{{ route('login') }}" class="rounded-full bg-[#0F2F6B] px-4 py-2 font-semibold text-white transition hover:bg-[#F2A93B]">
+                    Entrar
+                </a>
+                @endif
+                @else
+                @if ($isPatient)
+                <div class="relative">
+                    <button type="button" id="navbarProfileMenuToggle" class="flex items-center gap-2 rounded-full border border-[#0F2F6B]/10 bg-white/80 px-2 py-1.5 text-sm font-bold text-[#0F2F6B] transition hover:bg-white">
+                        <span class="navbar-avatar">
+                            @if ($avatarUrl)
+                            <img src="{{ $avatarUrl }}" alt="Avatar de {{ $user->name }}">
+                            @else
+                            {{ $userInitial }}
+                            @endif
+                        </span>
+                        <span class="hidden max-w-[120px] truncate lg:inline">{{ $user->name }}</span>
+                        <i class="bi bi-chevron-down text-xs"></i>
+                    </button>
+                    <div id="navbarProfileMenu" class="navbar-menu hidden">
+                        <a href="{{ route('patient.dashboard') }}" class="navbar-menu-link">
+                            <i class="bi bi-speedometer2"></i> Painel do paciente
+                        </a>
+                        <a href="{{ route('patient.cart.show') }}" class="navbar-menu-link">
+                            <i class="bi bi-basket3"></i> Ver carrinho
+                        </a>
 
+                        <a href="{{ route('patient.profile') }}" class="navbar-menu-link">
+                            <i class="bi bi-person-circle"></i> Meu perfil
+                        </a>
+                        <a href="{{ route('patient.settings') }}" class="navbar-menu-link">
+                            <i class="bi bi-gear"></i> Configurações
+                        </a>
 
-            @guest
-            @if (! $hideGuestLoginButton)
-            <a href="{{ route("login") }}" class="bg-[#0F2F6B] text-white px-4 py-2 rounded-full font-semibold hover:bg-[#F2A93B] transition">
-                Entrar
-            </a>
-            @endif
-            @else
-            @php
-            $user = auth()->user();
-            $isPatient = in_array((string) ($user->role ?? ''), ['patient', 'paciente'], true);
-            $avatarUrl = !empty($user?->avatar_path)
-            ? \Illuminate\Support\Facades\Storage::url($user->avatar_path)
-            : null;
-            $userInitial = function_exists('mb_substr')
-            ? strtoupper(mb_substr((string) ($user?->name ?? 'P'), 0, 1, 'UTF-8'))
-            : strtoupper(substr((string) ($user?->name ?? 'P'), 0, 1));
-            @endphp
-            @if ($isPatient)
-            <div class="relative">
-                <button type="button" id="navbarProfileMenuToggle" class="flex items-center gap-2 rounded-full border border-[#0F2F6B]/10 bg-white/80 px-2 py-1.5 text-sm font-bold text-[#0F2F6B] hover:bg-white transition">
-                    <span class="navbar-avatar">
-                        @if ($avatarUrl)
-                        <img src="{{ $avatarUrl }}" alt="Avatar de {{ $user->name }}">
-                        @else
-                        {{ $userInitial }}
-                        @endif
-                    </span>
-                    <span class="hidden md:inline max-w-[120px] truncate">{{ $user->name }}</span>
-                    <i class="bi bi-chevron-down text-xs"></i>
-                </button>
-                <div id="navbarProfileMenu" class="navbar-menu hidden">
-                    <a href="{{ route('patient.dashboard') }}" class="navbar-menu-link">
-                        <i class="bi bi-speedometer2"></i> Painel do paciente
-                    </a>
-
-                    <a href="{{ route('patient.profile') }}" class="navbar-menu-link">
-                        <i class="bi bi-person-circle"></i> Meu perfil
-                    </a>
-                    <a href="{{ route('patient.settings') }}" class="navbar-menu-link">
-                        <i class="bi bi-gear"></i> Configurações
-                    </a>
-
-                    <div class="my-2 border-t border-gray-100"></div>
-                    <form method="POST" action="{{ route('logout') }}">
-                        @csrf
-                        <button type="submit" class="navbar-menu-link w-full text-left text-red-500 hover:text-[#0b2e5b]">
-                            <i class="bi bi-box-arrow-right"></i> Terminar sessão
-                        </button>
-                    </form>
+                        <div class="my-2 border-t border-gray-100"></div>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit" class="navbar-menu-link navbar-menu-link-danger w-full text-left">
+                                <i class="bi bi-box-arrow-right"></i> Terminar sessão
+                            </button>
+                        </form>
+                    </div>
                 </div>
+                @else
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit" class="rounded-full border border-[#0F2F6B]/30 px-4 py-2 font-semibold text-[#0F2F6B] transition hover:bg-[#0F2F6B] hover:text-white">
+                        Terminar sessao
+                    </button>
+                </form>
+                @endif
+                @endguest
             </div>
-            @else
-            <form method="POST" action="{{ route("logout") }}">
-                @csrf
-                <button type="submit" class="border border-[#0F2F6B]/30 text-[#0F2F6B] px-4 py-2 rounded-full font-semibold hover:bg-[#0F2F6B] hover:text-white transition">
-                    Terminar sessao
-                </button>
-            </form>
-            @endif
-            @endguest
+
+            <button
+                type="button"
+                id="mobileSidebarToggle"
+                class="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#0F2F6B]/15 bg-white text-xl text-[#0F2F6B] shadow-sm transition hover:bg-[#F8FBFF] md:hidden"
+                aria-label="Abrir menu de navegação"
+                aria-controls="mobileSidebarContainer"
+                aria-expanded="false">
+                <i class="bi bi-list"></i>
+            </button>
         </div>
     </header>
+
+    <div id="mobileSidebarContainer" class="mobile-nav-overlay fixed inset-0 z-[80] hidden md:hidden" aria-hidden="true">
+        <button type="button" id="mobileSidebarBackdrop" class="absolute inset-0 bg-[#08152b]/55 backdrop-blur-[2px]" aria-label="Fechar menu lateral"></button>
+
+        <aside id="mobileSidebarPanel" class="mobile-nav-drawer absolute right-0 top-0 flex h-full w-[min(88vw,360px)] flex-col border-l border-[#d8e5f7] bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-[#e5effa] px-5 py-4">
+                <div class="flex items-center gap-3">
+                    <img src="{{ asset('imagens/ideLogo.png') }}" alt="IdeFarm Logo" class="h-11 w-auto object-contain">
+                    <div>
+                        <p id="mobileSidebarTitle" class="text-lg font-black leading-none text-[#0F2F6B]">
+                            <span class="text-[#F2A93B]">iDe</span><span class="text-[#0F2F6B]">FaRm</span>
+                        </p>
+                        <p class="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#0F2F6B]/55">Menu</p>
+                    </div>
+                </div>
+
+                <button type="button" id="mobileSidebarClose" class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#0F2F6B]/10 text-lg text-[#0F2F6B] transition hover:bg-[#F8FBFF]" aria-label="Fechar menu">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-5 py-5">
+                <form action="{{ route('public.search') }}" method="GET" class="mb-5">
+                    <label for="mobileNavbarSearch" class="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-[#0F2F6B]/60">
+                        Pesquisa rápida
+                    </label>
+                    <div class="flex items-center gap-2 rounded-2xl border border-[#d8e5f7] bg-[#f8fbff] p-2">
+                        <i class="bi bi-search ml-2 text-[#0F2F6B]/60"></i>
+                        <input
+                            id="mobileNavbarSearch"
+                            type="text"
+                            name="q"
+                            value="{{ $searchQuery }}"
+                            placeholder="Pesquisar medicamento..."
+                            class="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-sm text-[#0F2F6B] outline-none"
+                            required>
+                        <button type="submit" class="rounded-xl bg-[#0F2F6B] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#F2A93B] hover:text-[#0F2F6B]">
+                            Buscar
+                        </button>
+                    </div>
+                </form>
+
+                <nav class="grid gap-2">
+                    @foreach ($publicNavLinks as $navLink)
+                    <a href="{{ $navLink['href'] }}" class="mobile-nav-link {{ $navLink['active'] ? 'mobile-nav-link-active' : '' }}">
+                        <i class="bi {{ $loop->first ? 'bi-house-door' : 'bi-info-circle' }}"></i>
+                        <span>{{ $navLink['label'] }}</span>
+                    </a>
+                    @endforeach
+
+                    <details class="rounded-[1.25rem] border border-[#d8e5f7] bg-[#f8fbff] p-4" @if ($helpMenuActive) open @endif>
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-[#0F2F6B]">
+                            <span class="flex items-center gap-3">
+                                <i class="bi bi-life-preserver"></i>
+                                <span>Ajuda</span>
+                            </span>
+                            <i class="bi bi-chevron-down text-xs"></i>
+                        </summary>
+
+                        <div class="mobile-nav-submenu">
+                            @foreach ($publicHelpLinks as $helpLink)
+                            <a href="{{ $helpLink['href'] }}" class="mobile-nav-submenu-link {{ $helpLink['active'] ? 'mobile-nav-submenu-link-active' : '' }}">
+                                {{ $helpLink['label'] }}
+                            </a>
+                            @endforeach
+                        </div>
+                    </details>
+                </nav>
+
+                <div class="mt-6 border-t border-[#e5effa] pt-6">
+                    @guest
+                    @if (! $hideGuestLoginButton)
+                    <a href="{{ route('login') }}" class="flex items-center justify-center gap-2 rounded-2xl bg-[#0F2F6B] px-4 py-3 font-bold text-white transition hover:bg-[#F2A93B] hover:text-[#0F2F6B]">
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        <span>Entrar</span>
+                    </a>
+                    @endif
+                    @else
+                    @if ($isPatient)
+                    <div class="rounded-[1.4rem] border border-[#d8e5f7] bg-[#f8fbff] p-4">
+                        <div class="flex items-center gap-3">
+                            <span class="navbar-avatar shrink-0">
+                                @if ($avatarUrl)
+                                <img src="{{ $avatarUrl }}" alt="Avatar de {{ $user->name }}">
+                                @else
+                                {{ $userInitial }}
+                                @endif
+                            </span>
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-black text-[#0F2F6B]">{{ $user->name }}</p>
+                                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#0F2F6B]/50">Paciente</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 grid gap-2">
+                            <a href="{{ route('patient.dashboard') }}" class="mobile-nav-link {{ request()->routeIs('patient.dashboard') ? 'mobile-nav-link-active' : '' }}">
+                                <i class="bi bi-speedometer2"></i>
+                                <span>Painel do paciente</span>
+                            </a>
+                            <a href="{{ route('patient.cart.show') }}" class="mobile-nav-link {{ request()->routeIs('patient.cart.*') ? 'mobile-nav-link-active' : '' }}">
+                                <i class="bi bi-basket3"></i>
+                                <span>Ver carrinho</span>
+                            </a>
+                            <a href="{{ route('patient.profile') }}" class="mobile-nav-link {{ request()->routeIs('patient.profile') ? 'mobile-nav-link-active' : '' }}">
+                                <i class="bi bi-person-circle"></i>
+                                <span>Meu perfil</span>
+                            </a>
+                            <a href="{{ route('patient.settings') }}" class="mobile-nav-link {{ request()->routeIs('patient.settings') ? 'mobile-nav-link-active' : '' }}">
+                                <i class="bi bi-gear"></i>
+                                <span>Configurações</span>
+                            </a>
+                        </div>
+                    </div>
+                    @endif
+
+                    <form method="POST" action="{{ route('logout') }}" class="mt-4">
+                        @csrf
+                        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-600 transition hover:border-red-300 hover:bg-red-100">
+                            <i class="bi bi-box-arrow-right"></i>
+                            <span>Terminar sessão</span>
+                        </button>
+                    </form>
+                    @endguest
+                </div>
+            </div>
+        </aside>
+    </div>
     @endif
 
 
     @yield('content')
+    @if ($errors->any())
     <main class="{{ $fullWidthLayout ? 'w-full px-4 py-6 lg:py-10' : 'max-w-7xl mx-auto px-4 py-6 lg:py-10' }}">
-        @if ($errors->any())
         <div class="bg-red-100 border border-red-300 text-red-700 px-4 py-4 rounded-xl mb-6">
             <strong class="font-semibold">Verifique os campos informados:</strong>
             <ul class="mt-2 list-disc list-inside">
@@ -501,9 +833,8 @@
                 @endforeach
             </ul>
         </div>
-        @endif
-
     </main>
+    @endif
 
     @if (! $hideLayoutChrome && ! $hideFooter)
     <footer class="bg-[#0f2246] text-white pt-20 pb-10">
@@ -658,6 +989,113 @@
     @endif
 
     <script>
+        (() => {
+            const reloadOverlay = document.getElementById('pageReloadOverlay');
+            const reloadOverlayText = document.getElementById('pageReloadOverlayText');
+            const siteHeader = document.querySelector('body > .site-header');
+            let reloadFeedbackTimer = null;
+            let siteHeaderGapFixRaf = null;
+
+            const normalizeSiteHeaderTopGap = () => {
+                if (!siteHeader) return;
+
+                siteHeader.style.marginTop = '0px';
+                const headerTop = Math.round(siteHeader.getBoundingClientRect().top || 0);
+                if (headerTop > 0) {
+                    siteHeader.style.marginTop = `${-headerTop}px`;
+                }
+            };
+
+            const scheduleSiteHeaderTopGapNormalization = () => {
+                if (!siteHeader) return;
+                if (siteHeaderGapFixRaf) {
+                    window.cancelAnimationFrame(siteHeaderGapFixRaf);
+                }
+                siteHeaderGapFixRaf = window.requestAnimationFrame(() => {
+                    normalizeSiteHeaderTopGap();
+                    siteHeaderGapFixRaf = null;
+                });
+            };
+
+            const showReloadFeedback = (message = 'A processar...') => {
+                if (!reloadOverlay) return;
+                if (reloadOverlayText) {
+                    reloadOverlayText.textContent = String(message || 'A processar...');
+                }
+                reloadOverlay.style.display = 'flex';
+                if (reloadFeedbackTimer) {
+                    window.clearTimeout(reloadFeedbackTimer);
+                }
+                reloadFeedbackTimer = window.setTimeout(() => {
+                    hideReloadFeedback();
+                }, 12000);
+            };
+            const hideReloadFeedback = () => {
+                if (!reloadOverlay) return;
+                if (reloadFeedbackTimer) {
+                    window.clearTimeout(reloadFeedbackTimer);
+                    reloadFeedbackTimer = null;
+                }
+                reloadOverlay.style.display = 'none';
+            };
+
+            const ensureResponsiveTables = () => {
+                document.querySelectorAll('table').forEach((table) => {
+                    if (!(table instanceof HTMLTableElement)) return;
+                    if (table.dataset.responsiveReady === '1') return;
+
+                    const parent = table.parentElement;
+                    if (!parent) return;
+
+                    if (!table.closest('.overflow-x-auto')) {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'overflow-x-auto';
+                        parent.insertBefore(wrapper, table);
+                        wrapper.appendChild(table);
+                    }
+
+                    const columns = table.querySelectorAll('thead th').length;
+                    if (columns >= 5 && !table.style.minWidth) {
+                        table.style.minWidth = '640px';
+                    }
+
+                    table.dataset.responsiveReady = '1';
+                });
+            };
+
+            window.showReloadFeedback = showReloadFeedback;
+            window.hideReloadFeedback = hideReloadFeedback;
+            window.addEventListener('beforeunload', () => showReloadFeedback('A processar...'));
+            window.addEventListener('pageshow', () => hideReloadFeedback());
+            scheduleSiteHeaderTopGapNormalization();
+            window.addEventListener('load', scheduleSiteHeaderTopGapNormalization);
+            window.addEventListener('resize', scheduleSiteHeaderTopGapNormalization);
+
+            document.addEventListener('click', (event) => {
+                const anchor = event.target.closest('a[href]');
+                if (!anchor) return;
+                const href = anchor.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+                const targetUrl = new URL(anchor.href, window.location.origin);
+                if (targetUrl.origin !== window.location.origin) return;
+
+                showReloadFeedback('A processar...');
+            }, true);
+
+            document.addEventListener('submit', (event) => {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+                if (form.classList.contains('js-ajax-crud-form')) return;
+                showReloadFeedback('A processar...');
+            }, true);
+
+            ensureResponsiveTables();
+        })();
+    </script>
+
+    <script>
         AOS.init({
             duration: 700,
             once: true
@@ -673,6 +1111,11 @@
         const navbarNotificationsMenu = document.getElementById('navbarNotificationsMenu');
         const helpMenuToggle = document.getElementById('helpMenuToggle');
         const helpMenu = document.getElementById('helpMenu');
+        const mobileSidebarToggle = document.getElementById('mobileSidebarToggle');
+        const mobileSidebarClose = document.getElementById('mobileSidebarClose');
+        const mobileSidebarBackdrop = document.getElementById('mobileSidebarBackdrop');
+        const mobileSidebarContainer = document.getElementById('mobileSidebarContainer');
+        const mobileSidebarPanel = document.getElementById('mobileSidebarPanel');
         const notificationDetailsModal = document.getElementById('notificationDetailsModal');
         const closeNotificationDetailsModal = document.getElementById('closeNotificationDetailsModal');
         const notificationDetailsCard = document.getElementById('notificationDetailsCard');
@@ -682,6 +1125,35 @@
         const notificationDetailsDaté = document.getElementById('notificationDetailsDaté');
         const notificationDetailsBadges = document.getElementById('notificationDetailsBadges');
         const notificationDetailsDataList = document.getElementById('notificationDetailsDataList');
+        let mobileSidebarHideTimer = null;
+
+        const setMobileSidebarOpen = (open) => {
+            if (!mobileSidebarContainer || !mobileSidebarPanel) return;
+
+            if (mobileSidebarHideTimer) {
+                window.clearTimeout(mobileSidebarHideTimer);
+                mobileSidebarHideTimer = null;
+            }
+
+            mobileSidebarToggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+            mobileSidebarContainer.setAttribute('aria-hidden', open ? 'false' : 'true');
+            document.body.classList.toggle('navbar-open', open);
+
+            if (open) {
+                mobileSidebarContainer.classList.remove('hidden');
+                window.requestAnimationFrame(() => {
+                    mobileSidebarContainer.classList.add('is-open');
+                    mobileSidebarPanel.classList.add('is-open');
+                });
+                return;
+            }
+
+            mobileSidebarContainer.classList.remove('is-open');
+            mobileSidebarPanel.classList.remove('is-open');
+            mobileSidebarHideTimer = window.setTimeout(() => {
+                mobileSidebarContainer.classList.add('hidden');
+            }, 260);
+        };
 
         const postFormAsJson = async (form) => {
             const response = await fetch(form.action, {
@@ -876,6 +1348,15 @@
             navbarProfileMenu?.classList.add('hidden');
             navbarNotificationsMenu?.classList.add('hidden');
         });
+        mobileSidebarToggle?.addEventListener('click', () => {
+            const isOpen = mobileSidebarToggle.getAttribute('aria-expanded') === 'true';
+            setMobileSidebarOpen(!isOpen);
+        });
+        mobileSidebarClose?.addEventListener('click', () => setMobileSidebarOpen(false));
+        mobileSidebarBackdrop?.addEventListener('click', () => setMobileSidebarOpen(false));
+        mobileSidebarPanel?.querySelectorAll('a[href]')?.forEach((link) => {
+            link.addEventListener('click', () => setMobileSidebarOpen(false));
+        });
         document.addEventListener('click', (event) => {
             if (navbarProfileMenu && navbarProfileMenuToggle) {
                 if (!navbarProfileMenu.contains(event.target) && !navbarProfileMenuToggle.contains(event.target)) {
@@ -898,6 +1379,12 @@
             if (event.key !== 'Escape') return;
             helpMenu?.classList.add('hidden');
             helpMenuToggle?.setAttribute('aria-expanded', 'false');
+            setMobileSidebarOpen(false);
+        });
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 768) {
+                setMobileSidebarOpen(false);
+            }
         });
         const openNotificationDetailButtons = document.querySelectorAll('.open-notification-detail');
         openNotificationDetailButtons.forEach((button) => {

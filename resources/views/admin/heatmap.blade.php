@@ -15,42 +15,125 @@
         </div>
     </div>
 
-    <section class="grid gap-6 lg:grid-cols-3">
-        <div class="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Hotspots de demanda</h2>
-            <div class="mt-4 space-y-3">
-                @forelse ($hotspots as $spot)
-                    @php
-                        $intensity = $maxTotal > 0 ? ($spot->total / $maxTotal) : 0;
-                        $width = max(10, (int) round($intensity * 100));
-                    @endphp
-                    <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-                        <div class="flex items-center justify-between">
-                            <p class="text-sm font-semibold text-gray-800 dark:text-white">Lat {{ $spot->lat_bucket }}, Lng {{ $spot->lng_bucket }}</p>
-                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ $spot->total }} buscas sem resultado</span>
-                        </div>
-                        <div class="mt-3 h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                            <div class="h-2 rounded-full bg-brand-500" style="width: {{ $width }}%"></div>
-                        </div>
+    <section class="space-y-6">
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+            <div class="space-y-3">
+                <div>
+                    <h2 class="text-lg font-bold text-gray-800 dark:text-white">Hotspots de demanda</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Pesquise por coordenada e filtre por intensidade da procura.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-heatmap-hotspots">
+                    <div class="relative">
+                        <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        <input type="text"
+                               data-table-search
+                               placeholder="Pesquisar coordenadas"
+                               class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     </div>
-                @empty
-                    <p class="text-sm text-gray-500 dark:text-gray-400">Sem dados suficientes para gerar o mapa de calor.</p>
-                @endforelse
+                    <select data-table-filter data-filter-key="intensity"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                        <option value="">Intensidade: todas</option>
+                        <option value="alta">Alta</option>
+                        <option value="media">Media</option>
+                        <option value="baixa">Baixa</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-sm" id="tabela-heatmap-hotspots">
+                    <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
+                        <tr>
+                            <th class="px-3 py-3">Localização</th>
+                            <th class="px-3 py-3">Buscas sem resultado</th>
+                            <th class="px-3 py-3">Intensidade</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                        @forelse ($hotspots as $spot)
+                            @php
+                                $intensity = $maxTotal > 0 ? ($spot->total / $maxTotal) : 0;
+                                $width = max(10, (int) round($intensity * 100));
+                                $intensityTier = $intensity >= 0.7 ? 'alta' : ($intensity >= 0.35 ? 'media' : 'baixa');
+                            @endphp
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                                data-search-text="{{ strtolower(trim('lat '.$spot->lat_bucket.' lng '.$spot->lng_bucket)) }}"
+                                data-intensity="{{ $intensityTier }}">
+                                <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">Lat {{ $spot->lat_bucket }}, Lng {{ $spot->lng_bucket }}</td>
+                                <td class="px-3 py-3 text-gray-700 dark:text-gray-200">{{ $spot->total }}</td>
+                                <td class="px-3 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-2 w-full max-w-[180px] rounded-full bg-gray-100 dark:bg-gray-800">
+                                            <div class="h-2 rounded-full bg-brand-500" style="width: {{ $width }}%"></div>
+                                        </div>
+                                        <span class="text-xs font-semibold text-gray-500 dark:text-gray-300">{{ ucfirst($intensityTier) }}</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="3" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    Sem dados suficientes para gerar o mapa de calor.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Medicamentos mais procurados</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Termos com maior número de buscas sem estoque.</p>
-            <div class="mt-4 space-y-3">
-                @forelse ($topTerms as $term)
-                    <div class="flex items-center justify-between rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-800">
-                        <span class="text-sm font-semibold text-gray-800 dark:text-white">{{ $term->term }}</span>
-                        <span class="text-xs font-semibold text-amber-600">{{ $term->total }}</span>
+        <div class="w-full rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+            <div class="space-y-3">
+                <div>
+                    <h2 class="text-lg font-bold text-gray-800 dark:text-white">Medicamentos mais procurados</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Termos com maior número de buscas sem estoque.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-heatmap-termos">
+                    <div class="relative">
+                        <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        <input type="text"
+                               data-table-search
+                               placeholder="Pesquisar termo"
+                               class="h-10 w-full min-w-[220px] rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     </div>
-                @empty
-                    <p class="text-sm text-gray-500 dark:text-gray-400">Sem buscas registradas.</p>
-                @endforelse
+                    <select data-table-filter data-filter-key="tier"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                        <option value="">Volume: todos</option>
+                        <option value="alto">Alto</option>
+                        <option value="medio">Medio</option>
+                        <option value="baixo">Baixo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-sm" id="tabela-heatmap-termos">
+                    <thead class="bg-gray-50 text-left text-gray-600 dark:bg-gray-800/60 dark:text-gray-300">
+                        <tr>
+                            <th class="px-3 py-3">Termo</th>
+                            <th class="px-3 py-3 text-right">Ocorrências</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                        @forelse ($topTerms as $term)
+                            @php
+                                $termTier = $term->total >= 20 ? 'alto' : ($term->total >= 8 ? 'medio' : 'baixo');
+                            @endphp
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                                data-search-text="{{ strtolower(trim((string) $term->term)) }}"
+                                data-tier="{{ $termTier }}">
+                                <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">{{ $term->term }}</td>
+                                <td class="px-3 py-3 text-right text-amber-600 font-semibold">{{ $term->total }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="2" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    Sem buscas registradas.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </section>

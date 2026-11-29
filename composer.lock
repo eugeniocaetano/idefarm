@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c514d8f7b9fc5970bdd94287905ef584",
+    "content-hash": "db68e1de89d9e8469c1065e6b2e2b5f0",
     "packages": [
         {
             "name": "brick/math",
@@ -507,6 +507,43 @@
                 }
             ],
             "time": "2025-03-06T22:45:56+00:00"
+        },
+        {
+            "name": "emagombe/mpesa-api",
+            "version": "v4.0.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/emagombe/mpesa-api.git",
+                "reference": "0ad32e9f6529f5209ef852a192be08aaa48d6d75"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/emagombe/mpesa-api/zipball/0ad32e9f6529f5209ef852a192be08aaa48d6d75",
+                "reference": "0ad32e9f6529f5209ef852a192be08aaa48d6d75",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "emagombe\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "authors": [
+                {
+                    "name": "Edson Magombe",
+                    "email": "edson.patricio.39@gmail.com"
+                }
+            ],
+            "description": "API em PHP para M-PESA (Mo\u0000ambique)",
+            "support": {
+                "issues": "https://github.com/emagombe/mpesa-api/issues",
+                "source": "https://github.com/emagombe/mpesa-api/tree/v4.0.1"
+            },
+            "time": "2025-11-22T16:23:10+00:00"
         },
         {
             "name": "fruitcake/php-cors",

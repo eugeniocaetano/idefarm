@@ -43,4 +43,12 @@ return [
         'ssl_verify' => env('PAYPAL_SSL_VERIFY', true),
     ],
 
+    'mpesa' => [
+        'endpoint' => env('MPESA_PAYMENT_ENDPOINT'),
+        'api_key' => env('MPESA_API_KEY'),
+        'public_key' => env('MPESA_PUBLIC_KEY'),
+        'tenant_number' => env('MPESA_TENANT_NUMBER'),
+        'timeout' => (int) env('MPESA_TIMEOUT', 30),
+    ],
+
 ];

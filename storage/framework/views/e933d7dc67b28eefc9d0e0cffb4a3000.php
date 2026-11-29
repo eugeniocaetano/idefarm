@@ -1,11 +1,11 @@
-ï»¿
 
-<?php $__env->startSection('title', 'IdeFarm | PolÃ­tica de Envios e Devolucoes'); ?>
+
+<?php $__env->startSection('title', 'IdeFarm | Política de Envios e Devolucoes'); ?>
 
 <?php $__env->startSection('content'); ?>
 <section class="card-pro p-6 lg:p-10" data-aos="fade-up">
-    <h1 class="text-3xl font-extrabold text-ideBlueDark mb-4">PolÃ­tica de Envios e Devolucoes</h1>
-    <p class="text-gray-600 mb-6">Consulte as regras de envio e devolucao para manter uma operaÃ§Ã£o segura, previsivel e conforme a legislacao.</p>
+    <h1 class="text-3xl font-extrabold text-ideBlueDark mb-4">Política de Envios e Devolucoes</h1>
+    <p class="text-gray-600 mb-6">Consulte as regras de envio e devolucao para manter uma operação segura, previsivel e conforme a legislacao.</p>
 
     <div class="space-y-5 text-gray-700">
         <div>
@@ -29,7 +29,7 @@
         <div>
             <h2 class="font-bold text-lg mb-2">3. Regras de devolucao:</h2>
             <ul class="list-disc list-inside space-y-1">
-                <li>Somente produtos elegiveis, dentro das polÃ­ticas da plataforma e da lei, podem ser devolvidos.</li>
+                <li>Somente produtos elegiveis, dentro das políticas da plataforma e da lei, podem ser devolvidos.</li>
                 <li>Itens com lacre violado, uso evidente ou armazenagem incorreta podem ser recusados.</li>
                 <li>A solicitacao deve ser analisada com base no prazo e no estado do produto.</li>
             </ul>

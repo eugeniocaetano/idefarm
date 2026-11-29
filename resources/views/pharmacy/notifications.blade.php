@@ -34,6 +34,24 @@
                         <option value="nova">Novas</option>
                         <option value="lida">Lidas</option>
                     </select>
+                    <div class="table-filter-date-range flex flex-wrap items-center gap-2">
+                        <span class="table-filter-date-label text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            Periodo
+                        </span>
+                        <input type="date"
+                               data-table-date-start
+                               aria-label="Data inicial"
+                               class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                        <input type="date"
+                               data-table-date-end
+                               aria-label="Data final"
+                               class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-ideBlue focus:outline-none">
+                        <button type="button"
+                                data-table-date-clear
+                                class="table-filter-date-clear inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                            Limpar datas
+                        </button>
+                    </div>
                 </div>
 
                 <div id="pharmacy-notifications-list" class="space-y-6">

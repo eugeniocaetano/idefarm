@@ -3,7 +3,21 @@
 @section('title', 'IdeFarm | Gestão de Repasses')
 
 @section('content')
-<div class="space-y-6">
+@php
+    $farmaciasPendentes = $eligible->getCollection()
+        ->map(fn ($item) => trim((string) ($item->farmacia?->nome ?? '')))
+        ->filter()
+        ->unique()
+        ->sort()
+        ->values();
+    $farmaciasHistorico = $payouts->getCollection()
+        ->map(fn ($item) => trim((string) ($item->farmacia?->nome ?? '')))
+        ->filter()
+        ->unique()
+        ->sort()
+        ->values();
+@endphp
+<div class="min-w-0 space-y-6">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Financeiro</p>
@@ -16,8 +30,8 @@
         </a>
     </div>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+    <section class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="space-y-3">
             <div>
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Repasses pendentes</h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400">Taxa aplicada: {{ number_format($feePercent, 2, ',', '.') }}% (mín. MZN {{ number_format($feeMin, 2, ',', '.') }})</p>
@@ -30,6 +44,13 @@
                            placeholder="Pesquisar reserva ou farmácia"
                            class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                 </div>
+                <select data-table-filter data-filter-key="pharmacy"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Farmacia: todas</option>
+                    @foreach ($farmaciasPendentes as $farmaciaNome)
+                        <option value="{{ $farmaciaNome }}">{{ $farmaciaNome }}</option>
+                    @endforeach
+                </select>
             </div>
         </div>
 
@@ -47,17 +68,23 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @forelse ($eligible as $reserva)
-                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                        @php
+                            $nomeFarmacia = trim((string) ($reserva->farmacia?->nome ?? 'Farmácia'));
+                        @endphp
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                            data-search-text="{{ strtolower(trim(($reserva->farmacia_reserva_id ?: $reserva->id).' '.$nomeFarmacia)) }}"
+                            data-pharmacy="{{ $nomeFarmacia }}"
+                            data-filter-date="{{ optional($reserva->atualizado_em ?: $reserva->criado_em)->format('Y-m-d H:i:s') }}">
                             <td class="px-3 py-3">#{{ $reserva->farmacia_reserva_id ?: $reserva->id }}</td>
-                            <td class="px-3 py-3">{{ $reserva->farmacia?->nome ?? 'Farmácia' }}</td>
+                            <td class="px-3 py-3">{{ $nomeFarmacia }}</td>
                             <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">MZN {{ number_format((float) $reserva->total_bruto, 2, ',', '.') }}</td>
                             <td class="px-3 py-3 text-brand-500">MZN {{ number_format((float) $reserva->taxa_plataforma, 2, ',', '.') }}</td>
                             <td class="px-3 py-3 text-emerald-600">MZN {{ number_format((float) $reserva->total_liquido, 2, ',', '.') }}</td>
                             <td class="px-3 py-3 text-right">
-                                <form method="POST" action="{{ route('admin.repasses.autorizar') }}" class="inline-flex items-center gap-2">
+                                <form method="POST" action="{{ route('admin.repasses.autorizar') }}" class="inline-flex flex-wrap items-center justify-end gap-2">
                                     @csrf
                                     <input type="hidden" name="reserva_id" value="{{ $reserva->id }}">
-                                    <input type="text" name="observacao" placeholder="Observação" class="hidden xl:block h-9 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                                    <input type="text" name="observacao" placeholder="Observação" class="hidden 2xl:block h-9 w-40 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                                     <button type="submit" class="rounded-md bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600">
                                         Autorizar
                                     </button>
@@ -79,8 +106,8 @@
         </div>
     </section>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+    <section class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="space-y-3">
             <h2 class="text-lg font-bold text-gray-800 dark:text-white">Histórico de repasses</h2>
             <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-repasses-historico">
                 <div class="relative">
@@ -95,6 +122,13 @@
                     <option value="">Todos os status</option>
                     <option value="autorizado">Autorizado</option>
                     <option value="pago">Pago</option>
+                </select>
+                <select data-table-filter data-filter-key="pharmacy"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Farmacia: todas</option>
+                    @foreach ($farmaciasHistorico as $farmaciaNome)
+                        <option value="{{ $farmaciaNome }}">{{ $farmaciaNome }}</option>
+                    @endforeach
                 </select>
             </div>
         </div>
@@ -112,9 +146,17 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @foreach ($payouts as $payout)
-                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-status="{{ strtolower((string) $payout->status) }}">
+                        @php
+                            $nomeFarmacia = trim((string) ($payout->farmacia?->nome ?? 'Farmácia'));
+                            $rowDate = $payout->pago_em ?: $payout->autorizado_em ?: $payout->created_at;
+                        @endphp
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                            data-search-text="{{ strtolower(trim(($payout->reserva?->farmacia_reserva_id ?: $payout->reserva_id).' '.$nomeFarmacia.' '.($payout->status ?? ''))) }}"
+                            data-pharmacy="{{ $nomeFarmacia }}"
+                            data-status="{{ strtolower((string) $payout->status) }}"
+                            data-filter-date="{{ optional($rowDate)->format('Y-m-d H:i:s') }}">
                             <td class="px-3 py-3">#{{ $payout->reserva?->farmacia_reserva_id ?: $payout->reserva_id }}</td>
-                            <td class="px-3 py-3">{{ $payout->farmacia?->nome ?? 'Farmácia' }}</td>
+                            <td class="px-3 py-3">{{ $nomeFarmacia }}</td>
                             <td class="px-3 py-3">
                                 <span class="rounded-full px-2 py-1 text-xs font-semibold {{ $payout->status === 'pago' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' }}">
                                     {{ ucfirst($payout->status) }}

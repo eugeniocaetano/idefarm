@@ -123,6 +123,11 @@ class User extends Authenticatable
         return $this->hasMany(Reserva::class, 'paciente_id');
     }
 
+    public function carrinhoReserva(): HasOne
+    {
+        return $this->hasOne(CarrinhoReserva::class, 'paciente_id');
+    }
+
     public function gestorFarmacias(): HasMany
     {
         return $this->hasMany(GestorFarmacia::class, 'usuario_id');

@@ -49,7 +49,7 @@
     </section>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div class="space-y-3">
             <div>
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Histórico de alterações</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Todas as mudanças de estado registradas pelas ações administrativas.</p>

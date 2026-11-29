@@ -127,18 +127,18 @@
     </section>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="space-y-3">
             <div>
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Histórico de comunicados</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Filtre por status e encontre comunicados rapidamente.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="admin-announcement-list">
                 <div class="relative">
                     <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
-                    <input id="admin-announcement-search" type="text" placeholder="Pesquisar comunicado"
+                    <input id="admin-announcement-search" type="text" data-table-search placeholder="Pesquisar comunicado"
                            class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                 </div>
-                <select id="admin-announcement-filter"
+                <select id="admin-announcement-filter" data-table-filter data-filter-key="status"
                         class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     <option value="">Todos</option>
                     <option value="ativo">Ativos</option>
@@ -155,7 +155,11 @@
                     @php
                         $status = $comunicado->ativo ? 'ativo' : 'inativo';
                     @endphp
-                    <article class="rounded-xl border p-4 {{ $comunicado->ativo ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900' }}" data-status="{{ $status }}" data-text="{{ strtolower($comunicado->titulo . ' ' . $comunicado->mensagem) }}">
+                    <article class="rounded-xl border p-4 {{ $comunicado->ativo ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900' }}"
+                             data-filter-row
+                             data-status="{{ $status }}"
+                             data-filter-date="{{ $comunicado->created_at?->format('Y-m-d H:i:s') }}"
+                             data-search-text="{{ strtolower(trim($comunicado->titulo . ' ' . $comunicado->mensagem . ' ' . ($comunicado->criador?->name ?: 'Sistema'))) }}">
                         <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                             <div>
                                 <p class="font-semibold text-gray-800 dark:text-white">{{ $comunicado->titulo }}</p>
@@ -332,29 +336,6 @@
             });
         }
 
-        const searchInput = document.getElementById('admin-announcement-search');
-        const filterSelect = document.getElementById('admin-announcement-filter');
-        const cards = Array.from(document.querySelectorAll('#admin-announcement-list article'));
-        const normalize = (value) => String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-        const applyFilters = () => {
-            const term = normalize(searchInput ? searchInput.value : '');
-            const status = normalize(filterSelect ? filterSelect.value : '');
-            cards.forEach((card) => {
-                const text = normalize(card.dataset.text || card.textContent);
-                const cardStatus = normalize(card.dataset.status || '');
-                const matchText = !term || text.includes(term);
-                const matchStatus = !status || status === cardStatus;
-                card.classList.toggle('hidden', !(matchText && matchStatus));
-            });
-        };
-
-        [searchInput, filterSelect].forEach((el) => {
-            if (!el) return;
-            el.addEventListener('input', applyFilters);
-            el.addEventListener('change', applyFilters);
-        });
-        applyFilters();
     })();
 </script>
 @endpush

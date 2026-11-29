@@ -35,6 +35,10 @@
         border: 1px solid #e5e7eb;
         overflow: hidden;
     }
+
+    .cart-add-status {
+        min-height: 1.25rem;
+    }
 </style>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <?php $__env->stopPush(); ?>
@@ -154,20 +158,39 @@
 
                                     <?php if(auth()->guard()->check()): ?>
                                         <?php if(auth()->user()->role === 'patient' || auth()->user()->role === 'paciente'): ?>
-                                        <form method="GET" action="<?php echo e(route('patient.reservations.checkout')); ?>" class="flex items-center gap-2 w-full">
+                                        <form method="POST" action="<?php echo e(route('patient.cart.add')); ?>" class="js-ajax-crud-form js-add-to-cart-form flex items-center gap-2 w-full">
+                                            <?php echo csrf_field(); ?>
                                             <input type="hidden" name="farmacia_id" value="<?php echo e($item['farmacia_id']); ?>">
                                             <input type="hidden" name="medicamento_id" value="<?php echo e($item['medicamento_id']); ?>">
-                                            <input type="number" name="quantidade" min="1" max="<?php echo e($item['estoque']); ?>" value="1" 
-                                                   class="w-16 bg-gray-50 border-none rounded-xl text-center font-bold text-sm">
+                                            <input type="hidden" name="q" value="<?php echo e($query); ?>">
+                                            <div class="grid h-11 w-32 shrink-0 grid-cols-[36px_1fr_36px] overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                                                <button type="button"
+                                                        class="js-quantity-decrement flex items-center justify-center text-lg font-black text-[#0b2e5b] transition hover:bg-gray-100"
+                                                        aria-label="Diminuir quantidade">
+                                                    <i class="fas fa-minus"></i>
+                                                </button>
+                                                <input type="number"
+                                                       name="quantidade"
+                                                       min="1"
+                                                       max="<?php echo e(max(1, (int) $item['estoque'])); ?>"
+                                                       value="1"
+                                                       class="js-quantity-input h-full w-full border-0 bg-transparent text-center text-sm font-black text-[#0b2e5b] focus:outline-none focus:ring-0">
+                                                <button type="button"
+                                                        class="js-quantity-increment flex items-center justify-center text-lg font-black text-[#0b2e5b] transition hover:bg-gray-100"
+                                                        aria-label="Aumentar quantidade">
+                                                    <i class="fas fa-plus"></i>
+                                                </button>
+                                            </div>
                                             <button type="submit" class="bg-[#F2A93B] text-white px-6 py-2.5 rounded-xl font-bold hover:bg-[#d8942d] transition shadow-lg w-full">
-                                                Reservar
+                                                Adicionar
                                             </button>
                                         </form>
+                                        <p class="cart-add-status mt-2 text-xs font-bold text-green-700" aria-live="polite"></p>
                                         <?php endif; ?>
                                     <?php else: ?>
-                                        <a href="<?php echo e(route('login', ['redirect' => route('patient.reservations.checkout', ['farmacia_id' => $item['farmacia_id'], 'medicamento_id' => $item['medicamento_id'], 'quantidade' => 1, 'q' => $query])])); ?>"
+                                        <a href="<?php echo e(route('login', ['redirect' => route('public.search', ['q' => $query])])); ?>"
                                            class="bg-[#0b2e5b] text-white px-6 py-2.5 rounded-xl font-bold hover:bg-[#1a3d75] transition text-center w-full">
-                                            Entrar para Reservar
+                                            Entrar para Adicionar
                                         </a>
                                     <?php endif; ?>
                                 </div>
@@ -571,6 +594,89 @@
     }
 </script>
 <?php endif; ?>
+<script>
+    document.querySelectorAll('.js-add-to-cart-form').forEach((form) => {
+        const button = form.querySelector('button[type="submit"]');
+        const status = form.parentElement?.querySelector('.cart-add-status');
+        const quantityInput = form.querySelector('.js-quantity-input');
+        const decrementButton = form.querySelector('.js-quantity-decrement');
+        const incrementButton = form.querySelector('.js-quantity-increment');
+
+        const clampQuantity = (value) => {
+            const min = Number(quantityInput?.min || 1);
+            const max = Number(quantityInput?.max || 999);
+            const parsed = Number.parseInt(String(value || min), 10);
+            return Math.min(Math.max(Number.isFinite(parsed) ? parsed : min, min), max);
+        };
+
+        const setQuantity = (value) => {
+            if (!quantityInput) return;
+            quantityInput.value = String(clampQuantity(value));
+        };
+
+        decrementButton?.addEventListener('click', () => {
+            setQuantity(Number(quantityInput?.value || 1) - 1);
+        });
+
+        incrementButton?.addEventListener('click', () => {
+            setQuantity(Number(quantityInput?.value || 1) + 1);
+        });
+
+        quantityInput?.addEventListener('change', () => {
+            setQuantity(quantityInput.value);
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!button) return;
+            setQuantity(quantityInput?.value || 1);
+
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Adicionando...';
+            if (status) {
+                status.textContent = '';
+                status.classList.remove('text-red-700');
+                status.classList.add('text-green-700');
+            }
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: new FormData(form),
+                });
+                const payload = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    const message = payload?.message
+                        || Object.values(payload?.errors || {})?.flat()?.[0]
+                        || 'Nao foi possivel adicionar este item.';
+                    throw new Error(message);
+                }
+
+                if (status) {
+                    const quantidade = Number(payload?.item?.quantidade || 0);
+                    status.textContent = quantidade > 0
+                        ? `Adicionado. Quantidade no carrinho: ${quantidade}.`
+                        : (payload?.message || 'Item adicionado ao carrinho.');
+                }
+            } catch (error) {
+                if (status) {
+                    status.classList.remove('text-green-700');
+                    status.classList.add('text-red-700');
+                    status.textContent = error?.message || 'Nao foi possivel adicionar este item.';
+                }
+            } finally {
+                button.disabled = false;
+                button.textContent = originalText;
+            }
+        });
+    });
+</script>
 <?php $__env->stopPush(); ?>
 
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH D:\Documentos\Programacao\Projetos\IdeFarm\IdeFarm\resources\views/pages/search-results.blade.php ENDPATH**/ ?>

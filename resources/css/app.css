@@ -36,4 +36,30 @@
     .home-filter-select {
         width: 100%;
     }
+
+    [data-app-table-filter],
+    [data-pharmacy-table-filter] {
+        width: 100%;
+        display: grid !important;
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+    }
+
+    [data-app-table-filter] .relative,
+    [data-pharmacy-table-filter] .relative,
+    [data-app-table-filter] [data-table-search],
+    [data-pharmacy-table-filter] [data-table-search],
+    [data-app-table-filter] select[data-table-filter],
+    [data-pharmacy-table-filter] select[data-table-filter],
+    [data-app-table-filter] input[type='date'],
+    [data-pharmacy-table-filter] input[type='date'],
+    [data-app-table-filter] button,
+    [data-pharmacy-table-filter] button {
+        width: 100% !important;
+        min-width: 0;
+    }
+
+    .overflow-x-auto > table {
+        min-width: 640px;
+    }
 }

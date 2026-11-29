@@ -1,4 +1,4 @@
-ï»¿
+
 
 <?php $__env->startSection('title', 'IdeFarm | Ajuda para Lojistas'); ?>
 
@@ -11,7 +11,7 @@
         <div>
             <h2 class="font-bold text-lg mb-2">1. Cadastro de produtos:</h2>
             <ul class="list-disc list-inside space-y-1">
-                <li>Preencha dados completos: nome, descriÃ§Ã£o, preÃ§o, estoque e categoria.</li>
+                <li>Preencha dados completos: nome, descrição, preço, estoque e categoria.</li>
                 <li>Use imagens claras e informacoes reais para reduzir cancelamentos.</li>
                 <li>Mantenha os dados atualizados sempre que houver alteracao comercial.</li>
             </ul>
@@ -22,22 +22,22 @@
             <ul class="list-disc list-inside space-y-1">
                 <li>Acompanhe o painel diariamente para responder rapidamente aos novos pedidos.</li>
                 <li>Confirme apenas pedidos com disponibilidade real para evitar falhas operacionais.</li>
-                <li>Atualize o estado da reserva em cada etapa para transparÃªncia com o cliente.</li>
+                <li>Atualize o estado da reserva em cada etapa para transparência com o cliente.</li>
             </ul>
         </div>
 
         <div>
-            <h2 class="font-bold text-lg mb-2">3. Boas praticas de atÃ©ndimento:</h2>
+            <h2 class="font-bold text-lg mb-2">3. Boas praticas de aténdimento:</h2>
             <ul class="list-disc list-inside space-y-1">
                 <li>Responda com clareza e rapidez em casos de duvidas, atrasos ou indisponibilidade.</li>
-                <li>Adote linguagem profissional e orientada Ã  resoluÃ§Ã£o.</li>
+                <li>Adote linguagem profissional e orientada à resolução.</li>
                 <li>Priorize a experiencia do consumidor para aumentar confianca e fidelizacao.</li>
             </ul>
         </div>
 
         <div>
             <h2 class="font-bold text-lg mb-2">4. Canal de suporte:</h2>
-            <p>Em caso de bloqueio de conta, erro no painel ou disputa operacional, entre em contacto com o suporte oficial pela pÃ¡gina de Contactos.</p>
+            <p>Em caso de bloqueio de conta, erro no painel ou disputa operacional, entre em contacto com o suporte oficial pela página de Contactos.</p>
         </div>
     </div>
 </section>

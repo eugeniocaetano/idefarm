@@ -353,6 +353,12 @@
             <a href="{{ $trackReservationUrl }}" class="success-btn success-btn-gold w-full sm:w-auto px-8 py-4 rounded-2xl text-center">
                 Acompanhar Minhas Reservas
             </a>
+            <form method="POST" action="{{ route('patient.reservations.reorder', $reserva) }}" class="w-full sm:w-auto">
+                @csrf
+                <button type="submit" class="success-btn success-btn-outline w-full px-8 py-4 rounded-2xl text-center">
+                    <i class="bi bi-arrow-repeat"></i> Pagar novamente
+                </button>
+            </form>
             <a href="{{ $reserveMoreUrl }}" class="success-btn success-btn-primary w-full sm:w-auto px-8 py-4 rounded-2xl text-center">
                 Nova Pesquisa
             </a>

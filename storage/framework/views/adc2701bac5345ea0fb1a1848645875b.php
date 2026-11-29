@@ -1,6 +1,4 @@
-﻿
-
-<?php $__env->startSection('title', 'IdeFarm | Pagamento da Reserva'); ?>
+<?php $__env->startSection('title', 'IdeFarm | Pagamento das Reservas'); ?>
 <?php $__env->startSection('hide_footer', '1'); ?>
 <?php $__env->startSection('basic_footer', '1'); ?>
 <?php $__env->startSection('navbar_avatar_menu', '1'); ?>
@@ -8,152 +6,204 @@
 <?php
     $rawPayPalClientId = trim((string) ($paypalClientId ?? ''));
     $effectivePayPalClientId = $rawPayPalClientId !== '' ? $rawPayPalClientId : 'sb';
+    $cartItems = collect($cartItems ?? []);
+    $cartSummary = is_array($cartSummary ?? null) ? $cartSummary : [];
 ?>
 
 <?php $__env->startPush('head'); ?>
-<script src="https://www.paypal.com/sdk/js?client-id=<?php echo e(urlencode($effectivePayPalClientId)); ?>&currency=<?php echo e(urlencode($paypalCurrency)); ?>&intent=capture&components=buttons&enable-funding=card"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://www.paypal.com/sdk/js?client-id=<?php echo e(urlencode($effectivePayPalClientId)); ?>&currency=<?php echo e(urlencode($paypalCurrency)); ?>&intent=capture&components=buttons"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-    #paypal-button-container {
-        min-height: 44px;
-        position: relative;
-    }
-
+    #paypal-button-container { min-height: 44px; }
     #reservation-direction-map {
         width: 100%;
-        height: 320px;
-        border-radius: 12px;
-        border: 1px solid #d2def4;
+        height: 360px;
+        border-radius: 18px;
+        border: 1px solid #dbe7f6;
+        background: #f8fbff;
     }
 </style>
 <?php $__env->stopPush(); ?>
 
 <?php $__env->startSection('content'); ?>
-<section class="card-pro p-6 lg:p-8 max-w-3xl mx-auto" data-aos="fade-up">
-    <h1 class="text-2xl font-extrabold text-ideBlueDark mb-2">Pagamento da reserva</h1>
-    <p class="text-gray-600 mb-6">Confirme os dados e finalize com PayPal para concluir a reserva.</p>
-
-    <div class="grid md:grid-cols-2 gap-4 mb-6">
-        <div class="border border-gray-200 rounded-lg p-4">
-            <p class="text-xs text-gray-500 uppercase">Farmácia</p>
-            <p class="font-semibold"><?php echo e($catalogItem->farmacia?->nome); ?></p>
-            <p class="text-sm text-gray-600"><?php echo e($catalogItem->farmacia?->endereco ?: $catalogItem->farmacia?->address); ?></p>
+<div class="min-h-screen bg-slate-50 pb-20 text-slate-700">
+    <header class="relative overflow-hidden rounded-b-[2.5rem] bg-[#0b2e5b] py-12 text-white shadow-xl">
+        <div class="relative z-10 mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-6 md:flex-row md:items-center">
+            <div>
+                <span class="mb-2 block text-xs font-bold uppercase tracking-[0.28em] text-amber-300">Checkout</span>
+                <h1 class="text-3xl font-black tracking-tight lg:text-4xl">Pagamento do <span class="text-amber-300">carrinho</span></h1>
+                <p class="mt-2 max-w-2xl text-sm text-blue-100">Revise os medicamentos selecionados e confirme o pagamento. Reservas de farmácias diferentes serão criadas separadamente após a captura.</p>
+            </div>
+            <a href="<?php echo e(route('patient.cart.show')); ?>"
+               class="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20">
+                Voltar ao carrinho
+            </a>
         </div>
-        <div class="border border-gray-200 rounded-lg p-4">
-            <p class="text-xs text-gray-500 uppercase">Medicamento</p>
-            <p class="font-semibold"><?php echo e($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name); ?></p>
-            <p class="text-sm text-gray-600">Quantidade: <?php echo e($quantidade); ?></p>
+    </header>
+
+    <main class="mx-auto mt-8 max-w-7xl px-6">
+        <div class="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_380px]">
+            <section class="space-y-4">
+                <div class="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+                    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-400">Resumo do checkout</p>
+                            <h2 class="mt-2 text-2xl font-black text-[#0b2e5b]"><?php echo e((int) ($cartSummary['itens_count'] ?? 0)); ?> item(ns) selecionado(s)</h2>
+                            <p class="mt-2 text-sm text-slate-500">
+                                <?php echo e((int) ($cartSummary['farmacias_count'] ?? 0)); ?> farmácia(s) envolvida(s).
+                                <?php if((int) ($cartSummary['farmacias_count'] ?? 0) > 1): ?>
+                                    O pagamento é único, mas as reservas serão geradas por farmácia.
+                                <?php endif; ?>
+                            </p>
+                        </div>
+                        <div class="rounded-2xl bg-amber-50 px-4 py-3 text-right">
+                            <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Pagamento agora</p>
+                            <p class="mt-1 text-2xl font-black text-amber-900">MZN <?php echo e(number_format((float) ($cartSummary['valor_entrada_total'] ?? 0), 2, ',', '.')); ?></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <?php $__currentLoopData = $cartItems; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                        <article class="rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm">
+                            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                <div class="space-y-2">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500"><?php echo e($item['nome_farmacia']); ?></span>
+                                        <?php if(!empty($item['exige_receita'])): ?>
+                                            <span class="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Paga entrada</span>
+                                        <?php else: ?>
+                                            <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">Pago integral</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-lg font-black text-[#0b2e5b]"><?php echo e($item['nome_medicamento']); ?></h3>
+                                        <p class="text-sm text-slate-500">Quantidade: <?php echo e((int) $item['quantidade']); ?></p>
+                                    </div>
+                                </div>
+
+                                <div class="grid min-w-[260px] grid-cols-2 gap-3">
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-3">
+                                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Unitário</p>
+                                        <p class="mt-1 text-base font-black text-[#0b2e5b]">MZN <?php echo e(number_format((float) $item['preco_unitario'], 2, ',', '.')); ?></p>
+                                    </div>
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-3">
+                                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Subtotal</p>
+                                        <p class="mt-1 text-base font-black text-[#0b2e5b]">MZN <?php echo e(number_format((float) $item['total_reserva'], 2, ',', '.')); ?></p>
+                                    </div>
+                                    <div class="rounded-2xl bg-amber-50 px-4 py-3">
+                                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Pago agora</p>
+                                        <p class="mt-1 text-base font-black text-amber-900">MZN <?php echo e(number_format((float) $item['valor_entrada'], 2, ',', '.')); ?></p>
+                                    </div>
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-3">
+                                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Restante</p>
+                                        <p class="mt-1 text-base font-black text-[#0b2e5b]">MZN <?php echo e(number_format((float) $item['valor_restante'], 2, ',', '.')); ?></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                </div>
+            </section>
+
+            <aside class="h-fit rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm xl:sticky xl:top-24">
+                <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-400">Pagamento</p>
+                <h2 class="mt-2 text-2xl font-black text-[#0b2e5b]">Confirmar com PayPal</h2>
+                <div class="mt-5 space-y-3">
+                    <div class="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Total reservado</p>
+                        <p class="mt-1 text-xl font-black text-[#0b2e5b]">MZN <?php echo e(number_format((float) ($cartSummary['total_reserva'] ?? 0), 2, ',', '.')); ?></p>
+                    </div>
+                    <div class="rounded-2xl bg-[#0b2e5b] px-4 py-4 text-white">
+                        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-blue-100">Cobrado agora</p>
+                        <p class="mt-1 text-2xl font-black">MZN <?php echo e(number_format((float) ($cartSummary['valor_entrada_total'] ?? 0), 2, ',', '.')); ?></p>
+                    </div>
+                    <?php if((float) ($cartSummary['valor_restante_total'] ?? 0) > 0): ?>
+                        <div class="rounded-2xl bg-amber-50 px-4 py-3">
+                            <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Saldo no levantamento</p>
+                            <p class="mt-1 text-xl font-black text-amber-900">MZN <?php echo e(number_format((float) ($cartSummary['valor_restante_total'] ?? 0), 2, ',', '.')); ?></p>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <?php if($rawPayPalClientId === ''): ?>
+                    <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                        `PAYPAL_CLIENT_ID` não foi lido do servidor. O botão usa `sb` apenas para teste visual.
+                    </div>
+                <?php endif; ?>
+
+                <div class="mt-5">
+                    <div id="paypal-button-container"></div>
+                    <form id="paypal-fallback-form" method="POST" action="<?php echo e(route('patient.reservations.paypal.start')); ?>" class="mt-3">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="q" value="<?php echo e((string) $query); ?>">
+                        <?php $__currentLoopData = $cartItems; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                            <input type="hidden" name="selected_item_ids[]" value="<?php echo e((int) $item['cart_item_id']); ?>">
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                        <button type="submit"
+                                class="w-full rounded-xl border border-[#0b2e5b] bg-amber-300 px-4 py-3 text-sm font-black text-[#0b2e5b] transition hover:bg-amber-400">
+                            Continuar pagamento no PayPal
+                        </button>
+                    </form>
+                    <small id="paypal-status" class="mt-3 block text-xs text-slate-500">Conclua o pagamento no botão PayPal antes de finalizar as reservas.</small>
+                    <div id="error-response" class="mt-2 min-h-5 text-sm font-semibold text-red-600"></div>
+                    <div id="success-response" class="mt-1 min-h-5 text-sm font-semibold text-emerald-700"></div>
+                </div>
+
+                <div class="mt-6 rounded-2xl bg-slate-50 px-4 py-4">
+                    <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Depois do pagamento</p>
+                    <p class="mt-2 text-sm text-slate-600">Os itens pagos saem do carrinho. Se houver uma única farmácia, você verá a reserva diretamente; se houver várias, vai para o painel com todas registradas.</p>
+                </div>
+            </aside>
         </div>
-    </div>
 
-    <div class="border border-ideBlue/20 rounded-lg p-4 mb-6 bg-ideBlue/5">
-        <p class="text-sm text-gray-700">Preco unitario: <strong>MZN <?php echo e(number_format((float) $catalogItem->preco, 2, ',', '.')); ?></strong></p>
-        <p class="text-lg font-extrabold text-ideBlueDark mt-1">Total da reserva: MZN <?php echo e(number_format((float) $total, 2, ',', '.')); ?></p>
-        <?php if(!empty($exigeReceita)): ?>
-            <p class="text-sm text-amber-800 mt-2">
-                Este fármaco exige receita: agora paga
-                <strong><?php echo e((int) ($percentualEntrada ?? 30)); ?>%</strong>
-                (MZN <?php echo e(number_format((float) ($valorEntrada ?? 0), 2, ',', '.')); ?>)
-                e o restante
-                <strong>MZN <?php echo e(number_format((float) ($valorRestante ?? 0), 2, ',', '.')); ?></strong>
-                no levantamento na farmácia.
-            </p>
-        <?php else: ?>
-            <p class="text-sm text-gray-700 mt-2">
-                Pagamento integral agora: <strong>MZN <?php echo e(number_format((float) ($valorEntrada ?? $total), 2, ',', '.')); ?></strong>.
-            </p>
-        <?php endif; ?>
-    </div>
+        <section id="post-payment-panel" class="mt-6 hidden rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[0.24em] text-emerald-600">Pagamento confirmado</p>
+                    <h2 class="mt-2 text-2xl font-black text-[#0b2e5b]">Reservas criadas com sucesso</h2>
+                    <p id="post-payment-message" class="mt-2 text-sm text-slate-600">Seu pagamento foi confirmado. Use o botão abaixo para acompanhar as reservas.</p>
+                </div>
+                <a id="post-payment-track-reservation"
+                   href="<?php echo e(route('patient.dashboard')); ?>#patient-reservations"
+                   class="inline-flex items-center rounded-2xl bg-[#0b2e5b] px-5 py-3 text-sm font-black text-white transition hover:bg-[#133a6c]">
+                    Acompanhar reservas
+                </a>
+            </div>
 
-    <div class="border border-gray-200 rounded-lg p-4 mb-6">
-        <p class="text-sm font-semibold text-ideBlueDark mb-2">Direção até a farmácia</p>
-        <div id="reservation-direction-map"></div>
-        <a id="reservation-direction-link"
-           href="#"
-           target="_blank"
-           rel="noopener noreferrer"
-           class="mt-3 inline-flex items-center border border-ideBlue text-ideBlue px-3 py-2 rounded-lg hover:bg-ideBlue hover:text-white transition text-sm">
-            Abrir rota no Google Maps
-        </a>
-        <p id="reservation-direction-status" class="mt-2 text-xs text-gray-500"></p>
-    </div>
-
-    <?php if($rawPayPalClientId === ''): ?>
-        <div class="rounded-lg border border-red-300 bg-red-50 text-red-700 p-4 mb-5">
-            PAYPAL_CLIENT_ID não foi lido do servidor. O botão usa client-id sandbox padrão (`sb`) apenas para teste visual.
-        </div>
-    <?php endif; ?>
-
-    <input type="hidden" id="payment_method" name="payment_method" value="PayPal Sandbox">
-    <input type="hidden" id="payment_reference" name="payment_reference" value="">
-    <input type="hidden" id="paypal_order_id" name="paypal_order_id" value="">
-
-    <div class="rounded-xl border border-blue-100 bg-blue-50 p-3">
-        <p class="mb-2 text-sm font-semibold text-slate-800">PayPal oficial</p>
-        <div id="paypal-button-container"></div>
-        <form id="paypal-fallback-form" method="POST" action="<?php echo e(route('patient.reservations.paypal.start')); ?>" class="hidden mt-2">
-            <?php echo csrf_field(); ?>
-            <input type="hidden" name="farmacia_id" value="<?php echo e((int) $catalogItem->farmacia_id); ?>">
-            <input type="hidden" name="medicamento_id" value="<?php echo e((int) $catalogItem->medicamento_id); ?>">
-            <input type="hidden" name="quantidade" value="<?php echo e((int) $quantidade); ?>">
-            <input type="hidden" name="q" value="<?php echo e((string) $query); ?>">
-            <button type="submit"
-                    class="w-full border border-[#003087] text-[#003087] bg-white hover:bg-[#f2f7ff] font-semibold px-4 py-2.5 rounded-lg transition">
-                Continuar pagamento no PayPal
-            </button>
-        </form>
-        <small class="mt-2 block text-xs text-slate-600">
-            Pagamento processado em <?php echo e($paypalCurrency); ?>.
-        </small>
-        <small id="paypal-status" class="mt-1 block text-xs text-slate-600">
-            Conclua o pagamento no botao PayPal antes de confirmar o pedido.
-        </small>
-    </div>
-
-    <div id="error-response" class="min-h-5 text-sm text-red-600 mt-2"></div>
-    <div id="success-response" class="min-h-5 text-sm text-emerald-600"></div>
-
-    <div class="mt-4 flex flex-wrap gap-2">
-        <button type="button"
-                onclick="window.history.back();"
-                class="border border-gray-300 text-gray-700 px-6 py-2.5 rounded-lg hover:bg-gray-100 transition inline-block">
-            Anterior
-        </button>
-        <a href="<?php echo e(route('public.search', ['q' => $query])); ?>"
-           class="border border-gray-300 text-gray-700 px-6 py-2.5 rounded-lg hover:bg-gray-100 transition inline-block">
-            Cancelar
-        </a>
-    </div>
-</section>
-
-<div id="post-payment-choice-modal" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/55 p-4">
-    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl p-6">
-        <h3 class="text-lg font-bold text-ideBlueDark mb-2">Pagamento confirmado</h3>
-        <p class="text-sm text-gray-700 mb-5" id="post-payment-choice-message">
-            Sua reserva foi criada com sucesso. O que deseja fazer agora?
-        </p>
-        <div class="grid sm:grid-cols-2 gap-3">
-            <button type="button"
-                    id="post-payment-reserve-more"
-                    class="bg-ideBlue text-white px-4 py-2.5 rounded-lg hover:bg-ideBlueDark transition">
-                Reservar mais
-            </button>
-            <button type="button"
-                    id="post-payment-track-reservation"
-                    class="border border-gray-300 text-gray-700 px-4 py-2.5 rounded-lg hover:bg-gray-100 transition">
-                Acompanhar reserva
-            </button>
-        </div>
-    </div>
+            <div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <div class="rounded-2xl border border-slate-200 p-4">
+                    <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Código de levantamento</p>
+                    <p id="pickup-code-display" class="mt-2 text-3xl font-black text-[#0b2e5b]">---</p>
+                    <div id="pickup-qr-code" class="mt-3 inline-block rounded-2xl border border-slate-200 bg-white p-3"></div>
+                    <p class="mt-2 text-xs text-slate-500">Se o checkout gerar mais de uma reserva, consulte todos os códigos no painel do paciente.</p>
+                </div>
+                <div class="rounded-2xl border border-slate-200 p-4">
+                    <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Navegação</p>
+                    <div id="reservation-direction-map" class="mt-3"></div>
+                    <a id="reservation-direction-link"
+                       href="#"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="mt-3 inline-flex items-center rounded-xl border border-[#0b2e5b] px-4 py-2 text-sm font-bold text-[#0b2e5b] transition hover:bg-[#0b2e5b] hover:text-white">
+                        Abrir rota
+                    </a>
+                    <p id="reservation-direction-status" class="mt-2 text-xs text-slate-500"></p>
+                </div>
+            </div>
+        </section>
+    </main>
 </div>
 
 <script id="checkout-reservation-data" type="application/json">
 <?php echo json_encode([
-    'farmacia_id' => (int) $catalogItem->farmacia_id,
-    'medicamento_id' => (int) $catalogItem->medicamento_id,
-    'quantidade' => (int) $quantidade,
+    'selected_item_ids' => $cartItems->pluck('cart_item_id')->map(fn ($value) => (int) $value)->all(),
     'q' => (string) $query,
     'pharmacy_latitude' => $pharmacyLatitude !== null ? (float) $pharmacyLatitude : null,
     'pharmacy_longitude' => $pharmacyLongitude !== null ? (float) $pharmacyLongitude : null,
+    'pharmacy_address' => (string) ($cartItems->first()['pharmacy_address'] ?? ''),
     'patient_latitude' => $patientLatitude !== null ? (float) $patientLatitude : null,
     'patient_longitude' => $patientLongitude !== null ? (float) $patientLongitude : null,
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
@@ -168,12 +218,23 @@
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
 
 </script>
+<script id="checkout-server-capture" type="application/json">
+<?php echo json_encode($serverCapturePayload ?? null, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
+
+</script>
+<script id="checkout-server-capture-error" type="application/json">
+<?php echo json_encode($serverCaptureError ?? null, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>
+
+</script>
 <?php $__env->stopSection(); ?>
 
 <?php $__env->startPush('scripts'); ?>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
     const checkoutData = JSON.parse(document.getElementById('checkout-reservation-data')?.textContent || '{}');
     const checkoutRoutes = JSON.parse(document.getElementById('checkout-route-data')?.textContent || '{}');
+    const serverCapturePayload = JSON.parse(document.getElementById('checkout-server-capture')?.textContent || 'null');
+    const serverCaptureError = JSON.parse(document.getElementById('checkout-server-capture-error')?.textContent || 'null');
     const paypalCreateOrderUrl = String(checkoutRoutes.paypal_create_order || '');
     const paypalCaptureOrderUrl = String(checkoutRoutes.paypal_capture_order || '');
     const patientDashboardUrl = String(checkoutRoutes.patient_dashboard || '/paciente/painel');
@@ -181,42 +242,34 @@
     const errorBox = document.getElementById('error-response');
     const successBox = document.getElementById('success-response');
     const paypalStatus = document.getElementById('paypal-status');
-    const paymentReferenceInput = document.getElementById('payment_reference');
-    const paypalOrderIdInput = document.getElementById('paypal_order_id');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const postPaymentChoiceModal = document.getElementById('post-payment-choice-modal');
-    const postPaymentChoiceMessage = document.getElementById('post-payment-choice-message');
-    const postPaymentReserveMoreButton = document.getElementById('post-payment-reserve-more');
-    const postPaymentTrackReservationButton = document.getElementById('post-payment-track-reservation');
     const queryParams = new URLSearchParams(window.location.search);
     const reservationDirectionMap = document.getElementById('reservation-direction-map');
     const reservationDirectionStatus = document.getElementById('reservation-direction-status');
     const reservationDirectionLink = document.getElementById('reservation-direction-link');
     const paypalFallbackForm = document.getElementById('paypal-fallback-form');
+    const postPaymentPanel = document.getElementById('post-payment-panel');
+    const postPaymentMessage = document.getElementById('post-payment-message');
+    const pickupCodeDisplay = document.getElementById('pickup-code-display');
+    const pickupQrCode = document.getElementById('pickup-qr-code');
+    const postPaymentTrackReservation = document.getElementById('post-payment-track-reservation');
+    const processedPayPalOrders = new Set();
+    let paypalCaptureInProgress = false;
 
     const showError = (message) => {
-        if (!errorBox) return;
-        errorBox.textContent = message || 'Falha ao processar pagamento.';
+        if (errorBox) errorBox.textContent = message || 'Falha ao processar pagamento.';
         if (successBox) successBox.textContent = '';
         if (paypalStatus) paypalStatus.textContent = 'Erro no pagamento. Tente novamente.';
     };
 
     const showSuccess = (message) => {
-        if (successBox) {
-            successBox.textContent = message || 'Pagamento concluido com sucesso.';
-        }
-        if (errorBox) {
-            errorBox.textContent = '';
-        }
-        if (paypalStatus) {
-            paypalStatus.textContent = 'Pagamento confirmado no PayPal.';
-        }
+        if (successBox) successBox.textContent = message || 'Pagamento concluído com sucesso.';
+        if (errorBox) errorBox.textContent = '';
+        if (paypalStatus) paypalStatus.textContent = 'Pagamento confirmado no PayPal.';
     };
 
     const postJson = async (url, payload) => {
-        if (!url) {
-            throw new Error('Rota de pagamento PayPal não configurada.');
-        }
+        if (!url) throw new Error('Rota de pagamento PayPal não configurada.');
 
         const response = await fetch(url, {
             method: 'POST',
@@ -225,20 +278,16 @@
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': csrfToken,
                 'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json',
+                Accept: 'application/json',
             },
             body: JSON.stringify(payload),
         });
 
         const contentType = response.headers.get('content-type') || '';
-        const isJson = contentType.includes('application/json');
-        const body = isJson ? await response.json() : {};
+        const body = contentType.includes('application/json') ? await response.json() : {};
 
         if (!response.ok) {
-            if (response.status === 419) {
-                throw new Error('Sua sessão expirou. Recarregue a página e tente novamente.');
-            }
-
+            if (response.status === 419) throw new Error('Sua sessão expirou. Recarregue a página e tente novamente.');
             const details = body?.details?.name || body?.details?.message || '';
             throw new Error(body.paypal_error || body.message || details || 'Falha ao processar pagamento.');
         }
@@ -246,26 +295,54 @@
         return body;
     };
 
-    const openPostPaymentChoice = (payload) => {
-        if (!postPaymentChoiceModal) {
-            window.location.href = payload.track_reservation_url || payload.reserve_more_url || patientDashboardUrl;
-            return;
+    const renderPickupQr = (code) => {
+        if (!pickupQrCode || typeof QRCode === 'undefined' || !code) return;
+        pickupQrCode.innerHTML = '';
+        new QRCode(pickupQrCode, { text: code, width: 110, height: 110 });
+    };
+
+    const ensurePostPaymentPanel = (payload) => {
+        if (!postPaymentPanel) return;
+
+        if (pickupCodeDisplay) pickupCodeDisplay.textContent = String(payload?.pickup_code || '---').trim() || '---';
+        renderPickupQr(String(payload?.pickup_code || '').trim());
+        if (postPaymentMessage) {
+            postPaymentMessage.textContent = payload?.message || 'Pagamento confirmado. Acompanhe suas reservas no painel.';
+        }
+        if (postPaymentTrackReservation) {
+            postPaymentTrackReservation.href = payload?.track_reservation_url || `${patientDashboardUrl}#patient-reservations`;
         }
 
-        if (postPaymentChoiceMessage) {
-            postPaymentChoiceMessage.textContent = `${payload.message || 'Reserva criada com sucesso.'} Deseja reservar mais alguma coisa ou acompanhar o estado da sua reserva?`;
+        postPaymentPanel.classList.remove('hidden');
+        postPaymentPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        initDirectionMap();
+    };
+
+    const redirectToSuccessScreen = (payload) => {
+        const redirectUrl = String(payload?.redirect_url || payload?.success_url || '').trim();
+        if (!redirectUrl) return false;
+        window.location.assign(redirectUrl);
+        return true;
+    };
+
+    const capturePayPalOrderOnce = async (orderToken) => {
+        const normalizedOrderToken = String(orderToken || '').trim();
+        if (!normalizedOrderToken) throw new Error('Ordem PayPal inválida.');
+        if (processedPayPalOrders.has(normalizedOrderToken)) return null;
+        if (paypalCaptureInProgress) throw new Error('Pagamento já está a ser confirmado. Aguarde alguns segundos.');
+
+        paypalCaptureInProgress = true;
+        try {
+            const payload = await postJson(paypalCaptureOrderUrl, {
+                order_id: normalizedOrderToken,
+                selected_item_ids: checkoutData.selected_item_ids || [],
+                q: checkoutData.q || '',
+            });
+            processedPayPalOrders.add(normalizedOrderToken);
+            return payload;
+        } finally {
+            paypalCaptureInProgress = false;
         }
-
-        postPaymentReserveMoreButton?.addEventListener('click', () => {
-            window.location.href = payload.reserve_more_url || homeUrl;
-        }, { once: true });
-
-        postPaymentTrackReservationButton?.addEventListener('click', () => {
-            window.location.href = payload.track_reservation_url || patientDashboardUrl;
-        }, { once: true });
-
-        postPaymentChoiceModal.classList.remove('hidden');
-        postPaymentChoiceModal.classList.add('flex');
     };
 
     const captureReturnedPayPalOrder = async () => {
@@ -275,161 +352,127 @@
             showError('Pagamento cancelado no PayPal.');
             return;
         }
-        if (paypalReturnStatus !== 'approved' || !orderToken) {
-            return;
-        }
+        if (paypalReturnStatus !== 'approved' || !orderToken) return;
 
         try {
             if (paypalStatus) paypalStatus.textContent = 'A confirmar pagamento no PayPal...';
-            const payload = await postJson(paypalCaptureOrderUrl, { order_id: orderToken });
-            const successMessage = payload.message || 'Pagamento confirmado e reserva criada com sucesso.';
-            if (paymentReferenceInput) paymentReferenceInput.value = String(orderToken);
-            if (paypalOrderIdInput) paypalOrderIdInput.value = String(orderToken);
+            const payload = await capturePayPalOrderOnce(orderToken);
+            if (!payload) return;
+            const successMessage = payload.message || 'Pagamento confirmado e reservas criadas com sucesso.';
             showSuccess(successMessage);
             sessionStorage.setItem('status_toast', successMessage);
-            openPostPaymentChoice(payload);
+            if (redirectToSuccessScreen(payload)) return;
+            ensurePostPaymentPanel(payload);
+            if (window.history && window.history.replaceState) {
+                const cleanUrl = window.location.pathname + window.location.hash;
+                window.history.replaceState({}, document.title, cleanUrl);
+            }
         } catch (error) {
-            showError(error?.message || 'Não foi possivel confirmar o pagamento.');
+            showError(error?.message || 'Não foi possível confirmar o pagamento.');
         }
     };
 
-    captureReturnedPayPalOrder();
+    if (serverCapturePayload) {
+        const serverOrderToken = String(queryParams.get('token') || '').trim();
+        if (serverOrderToken !== '') processedPayPalOrders.add(serverOrderToken);
+
+        const successMessage = serverCapturePayload.message || 'Pagamento confirmado e reservas criadas com sucesso.';
+        showSuccess(successMessage);
+        sessionStorage.setItem('status_toast', successMessage);
+        if (!redirectToSuccessScreen(serverCapturePayload)) {
+            ensurePostPaymentPanel(serverCapturePayload);
+            if (window.history && window.history.replaceState) {
+                const cleanUrl = window.location.pathname + window.location.hash;
+                window.history.replaceState({}, document.title, cleanUrl);
+            }
+        }
+    } else if (serverCaptureError) {
+        showError(serverCaptureError);
+    } else {
+        captureReturnedPayPalOrder();
+    }
 
     const initDirectionMap = () => {
+        if (!reservationDirectionMap || reservationDirectionMap.dataset.initialized === '1') return;
+
         const pharmacyLat = Number(checkoutData.pharmacy_latitude);
         const pharmacyLng = Number(checkoutData.pharmacy_longitude);
-        if (!Number.isFinite(pharmacyLat) || !Number.isFinite(pharmacyLng) || !reservationDirectionMap) {
-            if (reservationDirectionStatus) {
-                reservationDirectionStatus.textContent = 'Coordenadas da farmácia indisponíveis.';
-            }
+        const pharmacyAddress = String(checkoutData.pharmacy_address || '');
+
+        if (!Number.isFinite(pharmacyLat) || !Number.isFinite(pharmacyLng)) {
+            if (reservationDirectionStatus) reservationDirectionStatus.textContent = 'O checkout envolve várias farmácias ou não há coordenadas disponíveis.';
+            reservationDirectionMap.innerHTML = '<div class="flex h-full items-center justify-center rounded-2xl bg-slate-50 px-4 text-center text-sm text-slate-500">Abra o painel do paciente para consultar a rota de cada reserva.</div>';
+            if (reservationDirectionLink) reservationDirectionLink.href = patientDashboardUrl;
+            reservationDirectionMap.dataset.initialized = '1';
+            return;
+        }
+
+        if (!window.L) {
+            if (reservationDirectionStatus) reservationDirectionStatus.textContent = 'Mapa indisponível no momento. Use o botão para abrir a rota.';
+            if (reservationDirectionLink) reservationDirectionLink.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${pharmacyLat},${pharmacyLng}`)}&travelmode=driving`;
+            reservationDirectionMap.dataset.initialized = '1';
             return;
         }
 
         const map = L.map('reservation-direction-map').setView([pharmacyLat, pharmacyLng], 13);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(map);
-
-        const pharmacyMarker = L.marker([pharmacyLat, pharmacyLng]).addTo(map);
-        pharmacyMarker.bindPopup('Farmácia de destino');
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        L.marker([pharmacyLat, pharmacyLng]).addTo(map).bindPopup(pharmacyAddress || 'Farmácia de destino');
 
         const openDirectionsLink = (startLat, startLng) => {
             if (!reservationDirectionLink) return;
             reservationDirectionLink.href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${startLat},${startLng}`)}&destination=${encodeURIComponent(`${pharmacyLat},${pharmacyLng}`)}&travelmode=driving`;
         };
+
         if (reservationDirectionLink) {
             reservationDirectionLink.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${pharmacyLat},${pharmacyLng}`)}&travelmode=driving`;
         }
 
-        const desenharRota = async (origemLat, origemLng) => {
-            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origemLng},${origemLat};${pharmacyLng},${pharmacyLat}?overview=full&geometries=geojson`;
-            try {
-                const response = await fetch(osrmUrl);
-                const payload = await response.json();
-                const route = payload?.routes?.[0]?.geometry?.coordinates;
-                if (!Array.isArray(route) || route.length === 0) {
-                    throw new Error('Rota vazia');
-                }
-                const latLngs = route.map((coord) => [coord[1], coord[0]]);
-                L.polyline(latLngs, { color: '#1D4E89', weight: 5, opacity: 0.85 }).addTo(map);
-            } catch (_) {
-                L.polyline(
-                    [[origemLat, origemLng], [pharmacyLat, pharmacyLng]],
-                    { color: '#1D4E89', weight: 4, opacity: 0.7, dashArray: '8 6' }
-                ).addTo(map);
-            }
-        };
-
         const patientLat = Number(checkoutData.patient_latitude);
         const patientLng = Number(checkoutData.patient_longitude);
+
         if (Number.isFinite(patientLat) && Number.isFinite(patientLng)) {
-            const patientMarker = L.marker([patientLat, patientLng]).addTo(map);
-            patientMarker.bindPopup('Sua localização');
-            const bounds = L.latLngBounds([[patientLat, patientLng], [pharmacyLat, pharmacyLng]]);
-            map.fitBounds(bounds.pad(0.2));
+            L.marker([patientLat, patientLng]).addTo(map).bindPopup('Sua localização');
+            map.fitBounds(L.latLngBounds([[patientLat, patientLng], [pharmacyLat, pharmacyLng]]).pad(0.2));
             openDirectionsLink(patientLat, patientLng);
-            desenharRota(patientLat, patientLng);
-            if (reservationDirectionStatus) {
-                reservationDirectionStatus.textContent = 'Rota preparada usando sua localização no perfil.';
-            }
+            if (reservationDirectionStatus) reservationDirectionStatus.textContent = 'Rota preparada usando sua localização do perfil.';
+            reservationDirectionMap.dataset.initialized = '1';
+            setTimeout(() => map.invalidateSize(), 150);
             return;
         }
 
-        if (!('geolocation' in navigator)) {
-            openDirectionsLink(pharmacyLat, pharmacyLng);
-            if (reservationDirectionStatus) {
-                reservationDirectionStatus.textContent = 'Sem geolocalização no navegador. Use o botão para rota manual.';
-            }
-            return;
-        }
-
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const userLat = position.coords.latitude;
-                const userLng = position.coords.longitude;
-                const userMarker = L.marker([userLat, userLng]).addTo(map);
-                userMarker.bindPopup('Sua localização atual');
-                const bounds = L.latLngBounds([[userLat, userLng], [pharmacyLat, pharmacyLng]]);
-                map.fitBounds(bounds.pad(0.2));
-                openDirectionsLink(userLat, userLng);
-                desenharRota(userLat, userLng);
-
-                if (reservationDirectionStatus) {
-                    reservationDirectionStatus.textContent = 'Rota exibida com base na sua localização atual.';
-                }
-            },
-            () => {
-                openDirectionsLink(pharmacyLat, pharmacyLng);
-                if (reservationDirectionStatus) {
-                    reservationDirectionStatus.textContent = 'Não foi possível obter sua localização atual.';
-                }
-            },
-            { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 }
-        );
-
-        setTimeout(() => {
-            map.invalidateSize();
-        }, 150);
+        if (reservationDirectionStatus) reservationDirectionStatus.textContent = 'Abra a rota para navegar até a farmácia.';
+        reservationDirectionMap.dataset.initialized = '1';
+        setTimeout(() => map.invalidateSize(), 150);
     };
-
-    initDirectionMap();
 
     const renderPayPalButtons = () => {
         if (!window.paypal || typeof window.paypal.Buttons !== 'function') {
+            paypalFallbackForm?.classList.remove('hidden');
             return false;
         }
 
         const commonCallbacks = {
             createOrder: async () => {
-                try {
-                    const payload = await postJson(paypalCreateOrderUrl, checkoutData);
-                    if (!payload.order_id) {
-                        throw new Error('Não foi possivel iniciar o pagamento.');
-                    }
-                    if (paypalOrderIdInput) paypalOrderIdInput.value = String(payload.order_id);
-                    if (paypalStatus) paypalStatus.textContent = 'Ordem criada. Conclua no popup do PayPal.';
-
-                    return payload.order_id;
-                } catch (error) {
-                    showError(error?.message || 'Falha ao iniciar pagamento.');
-                    throw error;
-                }
+                const payload = await postJson(paypalCreateOrderUrl, {
+                    selected_item_ids: checkoutData.selected_item_ids || [],
+                    q: checkoutData.q || '',
+                });
+                if (!payload.order_id) throw new Error('Não foi possível iniciar o pagamento.');
+                if (paypalStatus) paypalStatus.textContent = 'Ordem criada. Conclua no popup do PayPal.';
+                return payload.order_id;
             },
             onApprove: async (data) => {
                 try {
                     if (paypalStatus) paypalStatus.textContent = 'A confirmar pagamento no PayPal...';
-                    const payload = await postJson(paypalCaptureOrderUrl, {
-                        order_id: data.orderID,
-                    });
-                    const successMessage = payload.message || 'Pagamento confirmado e reserva criada com sucesso.';
-                    if (paymentReferenceInput) paymentReferenceInput.value = String(data.orderID || '');
-                    if (paypalOrderIdInput) paypalOrderIdInput.value = String(data.orderID || '');
+                    const payload = await capturePayPalOrderOnce(data.orderID);
+                    if (!payload) return;
+                    const successMessage = payload.message || 'Pagamento confirmado e reservas criadas com sucesso.';
                     showSuccess(successMessage);
                     sessionStorage.setItem('status_toast', successMessage);
-                    openPostPaymentChoice(payload);
+                    if (redirectToSuccessScreen(payload)) return;
+                    ensurePostPaymentPanel(payload);
                 } catch (error) {
-                    showError(error?.message || 'Não foi possivel confirmar o pagamento.');
-                    console.error(error);
+                    showError(error?.message || 'Não foi possível confirmar o pagamento.');
                 }
             },
             onError: (err) => {
@@ -442,44 +485,36 @@
             },
         };
 
-        const paypalButtons = paypal.Buttons({
-            style: {
-                layout: 'vertical',
-                color: 'gold',
-                shape: 'rect',
-                label: 'paypal',
-                height: 45,
-                tagline: true,
-            },
-            ...commonCallbacks,
-        });
-
-        if (!paypalButtons || typeof paypalButtons.render !== 'function') {
-            showError('SDK PayPal carregado, mas o botão não pôde ser inicializado.');
-            return false;
-        }
-
-        if (typeof paypalButtons.isEligible === 'function' && !paypalButtons.isEligible()) {
-            showError('PayPal indisponível para esta configuração de conta/moeda.');
-            if (paypalStatus) {
-                paypalStatus.textContent = 'PayPal indisponível no momento.';
-            }
-            return false;
-        }
-
-        paypalButtons
-            .render('#paypal-button-container')
-            .then(() => {
-                if (paypalStatus) {
-                    paypalStatus.textContent = 'Botão oficial do PayPal carregado.';
-                }
+        try {
+            paypal.Buttons({
+                style: {
+                    layout: 'vertical',
+                    color: 'gold',
+                    shape: 'rect',
+                    label: 'paypal',
+                    height: 48,
+                    tagline: false,
+                },
+                ...commonCallbacks,
             })
-            .catch((error) => {
-                console.error(error);
-                showError('Não foi possível renderizar o botão oficial do PayPal.');
-            });
+                .render('#paypal-button-container')
+                .then(() => {
+                    if (paypalStatus) paypalStatus.textContent = 'Botão oficial do PayPal carregado.';
+                    paypalFallbackForm?.classList.add('hidden');
+                })
+                .catch((error) => {
+                    console.error(error);
+                    showError('Não foi possível renderizar o botão oficial do PayPal.');
+                    paypalFallbackForm?.classList.remove('hidden');
+                });
 
-        return true;
+            return true;
+        } catch (error) {
+            console.error(error);
+            showError('Não foi possível inicializar o botão do PayPal.');
+            paypalFallbackForm?.classList.remove('hidden');
+            return false;
+        }
     };
 
     const initPayPalSandboxButton = () => {
@@ -492,17 +527,12 @@
                 clearInterval(paypalRenderInterval);
                 if (!rendered) {
                     showError('Botão oficial do PayPal indisponível.');
-                    paypalFallbackForm?.classList.remove('hidden');
                 }
             }
-        }, 250);
+        }, 400);
     };
 
-    if (document.readyState === 'complete') {
-        initPayPalSandboxButton();
-    } else {
-        window.addEventListener('load', initPayPalSandboxButton, { once: true });
-    }
+    initPayPalSandboxButton();
 </script>
 <?php $__env->stopPush(); ?>
 

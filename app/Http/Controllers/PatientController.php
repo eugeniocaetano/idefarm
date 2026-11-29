@@ -30,8 +30,8 @@ class PatientController extends Controller
         $filters = $request->validate([
             'farmacia_id' => ['nullable', 'integer', 'exists:pharmacies,id'],
             'estado' => ['nullable', 'string', Rule::in(['pendente', 'confirmada', 'cancelada', 'levantada'])],
-            'mes' => ['nullable', 'date_format:Y-m'],
-            'dia' => ['nullable', 'date'],
+            'data_inicio' => ['nullable', 'date'],
+            'data_fim' => ['nullable', 'date', 'after_or_equal:data_inicio'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -65,17 +65,15 @@ class PatientController extends Controller
                 fn ($query) => $query->where('estado', (string) $filters['estado'])
             )
             ->when(
-                ! empty($filters['mes']),
+                ! empty($filters['data_inicio']),
                 function ($query) use ($filters): void {
-                    $monthStart = Carbon::createFromFormat('Y-m', (string) $filters['mes'])->startOfMonth();
-                    $query->whereBetween('criado_em', [$monthStart, $monthStart->copy()->endOfMonth()]);
+                    $query->where('criado_em', '>=', Carbon::parse((string) $filters['data_inicio'])->startOfDay());
                 }
             )
             ->when(
-                ! empty($filters['dia']),
+                ! empty($filters['data_fim']),
                 function ($query) use ($filters): void {
-                    $dayStart = Carbon::parse((string) $filters['dia'])->startOfDay();
-                    $query->whereBetween('criado_em', [$dayStart, $dayStart->copy()->endOfDay()]);
+                    $query->where('criado_em', '<=', Carbon::parse((string) $filters['data_fim'])->endOfDay());
                 }
             )
             ->when($term !== '', function ($query) use ($term): void {
@@ -138,8 +136,8 @@ class PatientController extends Controller
         $activeReservationFilters = [
             'farmacia_id' => ! empty($filters['farmacia_id']) ? (int) $filters['farmacia_id'] : null,
             'estado' => trim((string) ($filters['estado'] ?? '')),
-            'mes' => trim((string) ($filters['mes'] ?? '')),
-            'dia' => trim((string) ($filters['dia'] ?? '')),
+            'data_inicio' => trim((string) ($filters['data_inicio'] ?? '')),
+            'data_fim' => trim((string) ($filters['data_fim'] ?? '')),
             'q' => $term,
         ];
         $hasActiveReservationFilters = collect($activeReservationFilters)

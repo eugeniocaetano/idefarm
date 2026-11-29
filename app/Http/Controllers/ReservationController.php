@@ -2,93 +2,340 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CarrinhoReserva;
+use App\Models\CarrinhoReservaItem;
 use App\Models\FarmaciaMedicamento;
 use App\Models\PharmacyNotification;
 use App\Models\Reserva;
 use App\Models\ReservaItem;
 use App\Models\SystemSetting;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Illuminate\Http\Client\ConnectionException;
-use Throwable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class ReservationController extends Controller
 {
-    public function checkout(Request $request): View|RedirectResponse
+    public function cart(Request $request): View
+    {
+        $query = trim((string) session('patient_last_public_query', ''));
+        $cart = $this->getOrCreateCart((int) $request->user()->id);
+        $cartItems = $cart->itens()
+            ->with(['farmacia', 'medicamento'])
+            ->orderByDesc('selecionado')
+            ->orderByDesc('criado_em')
+            ->get();
+
+        $viewItems = $this->buildCartViewItems($cartItems);
+        $selectedSummary = $this->buildSelectedCartSummary($viewItems);
+        $paidReservations = Reserva::query()
+            ->with(['farmacia', 'itens.medicamento'])
+            ->where('paciente_id', (int) $request->user()->id)
+            ->whereHas('itens', fn ($query) => $query->where('estado_pagamento', 'like', 'pago_%'))
+            ->orderByDesc('criado_em')
+            ->limit(6)
+            ->get();
+
+        return view('patient.cart', [
+            'cartItems' => $viewItems,
+            'selectedSummary' => $selectedSummary,
+            'query' => $query,
+            'paidReservations' => $paidReservations,
+        ]);
+    }
+
+    public function addToCart(Request $request): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'farmacia_id' => ['required', 'integer', 'exists:pharmacies,id'],
             'medicamento_id' => ['required', 'integer', 'exists:medicines,id'],
             'quantidade' => ['required', 'integer', 'min:1', 'max:999'],
             'q' => ['nullable', 'string', 'max:120'],
-            'paypal_status' => ['nullable', 'string', 'max:20'],
-            'token' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $catalogItem = FarmaciaMedicamento::query()
-            ->with(['farmacia', 'medicamento'])
-            ->where('farmacia_id', $data['farmacia_id'])
-            ->where('medicamento_id', $data['medicamento_id'])
-            ->where('ativo', true)
-            ->whereHas('farmacia', fn ($query) => $query->where('estado', 'aprovada'))
-            ->first();
-
+        $patientId = (int) $request->user()->id;
+        $catalogItem = $this->resolveCatalogItem((int) $data['farmacia_id'], (int) $data['medicamento_id']);
         if (! $catalogItem) {
-            return back()->withErrors([
+            throw ValidationException::withMessages([
                 'quantidade' => 'Este medicamento não está disponível para reserva nesta farmácia.',
             ]);
         }
 
+        $cart = $this->getOrCreateCart($patientId);
+        $existingItem = $cart->itens()
+            ->where('farmacia_id', (int) $data['farmacia_id'])
+            ->where('medicamento_id', (int) $data['medicamento_id'])
+            ->first();
+
+        $targetQuantity = (int) $data['quantidade'] + (int) ($existingItem?->quantidade ?? 0);
         $availableStock = $this->availableStockForReservation(
             (int) $data['farmacia_id'],
             (int) $data['medicamento_id'],
             $catalogItem
         );
-        if ($availableStock < (int) $data['quantidade']) {
-            return back()->withErrors([
-                'quantidade' => 'Quantidade indisponivel para reserva.',
+
+        if ($availableStock < $targetQuantity) {
+            throw ValidationException::withMessages([
+                'quantidade' => 'A quantidade total no carrinho excede o estoque disponível neste momento.',
             ]);
         }
 
-        $resumoPagamento = $this->resumoPagamentoReserva($catalogItem, (int) $data['quantidade']);
+        if ($existingItem) {
+            $existingItem->quantidade = $targetQuantity;
+            $existingItem->selecionado = true;
+            $existingItem->save();
+        } else {
+            $cart->itens()->create([
+                'farmacia_id' => (int) $data['farmacia_id'],
+                'medicamento_id' => (int) $data['medicamento_id'],
+                'quantidade' => (int) $data['quantidade'],
+                'selecionado' => true,
+            ]);
+        }
+
+        $query = trim((string) ($data['q'] ?? ''));
+        if ($query !== '') {
+            session(['patient_last_public_query' => $query]);
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            $cart->loadCount('itens');
+
+            return response()->json([
+                'message' => 'Item adicionado ao carrinho com sucesso.',
+                'cart_url' => route('patient.cart.show'),
+                'cart_items_count' => (int) $cart->itens_count,
+                'item' => [
+                    'farmacia_id' => (int) $data['farmacia_id'],
+                    'medicamento_id' => (int) $data['medicamento_id'],
+                    'quantidade' => $targetQuantity,
+                ],
+            ]);
+        }
+
+        return redirect()
+            ->route('patient.cart.show')
+            ->with('status', 'Item adicionado ao carrinho com sucesso.');
+    }
+
+    public function updateCartItem(Request $request, CarrinhoReservaItem $cartItem): RedirectResponse|JsonResponse
+    {
+        $this->ensureCartItemOwnership($cartItem, (int) $request->user()->id);
+
+        $data = $request->validate([
+            'quantidade' => ['required', 'integer', 'min:1', 'max:999'],
+            'selecionado' => ['nullable', 'boolean'],
+        ]);
+
+        $catalogItem = $this->resolveCatalogItem((int) $cartItem->farmacia_id, (int) $cartItem->medicamento_id);
+        if (! $catalogItem) {
+            throw ValidationException::withMessages([
+                'quantidade' => 'Este item deixou de estar disponível. Remova-o do carrinho.',
+            ]);
+        }
+
+        $availableStock = $this->availableStockForReservation(
+            (int) $cartItem->farmacia_id,
+            (int) $cartItem->medicamento_id,
+            $catalogItem
+        );
+
+        if ($availableStock < (int) $data['quantidade']) {
+            throw ValidationException::withMessages([
+                'quantidade' => 'A quantidade informada é maior do que o estoque disponível neste momento.',
+            ]);
+        }
+
+        $cartItem->quantidade = (int) $data['quantidade'];
+        if (array_key_exists('selecionado', $data)) {
+            $cartItem->selecionado = (bool) $data['selecionado'];
+        }
+        $cartItem->save();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => 'Item do carrinho atualizado.',
+                'item' => [
+                    'id' => (int) $cartItem->id,
+                    'quantidade' => (int) $cartItem->quantidade,
+                    'selecionado' => (bool) $cartItem->selecionado,
+                ],
+            ]);
+        }
+
+        return back()->with('status', 'Item do carrinho atualizado.');
+    }
+
+    public function removeCartItem(Request $request, CarrinhoReservaItem $cartItem): RedirectResponse|JsonResponse
+    {
+        $this->ensureCartItemOwnership($cartItem, (int) $request->user()->id);
+        $cartItem->delete();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => 'Item removido do carrinho.',
+            ]);
+        }
+
+        return back()->with('status', 'Item removido do carrinho.');
+    }
+
+    public function prepareCheckout(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'selected_items' => ['nullable', 'array'],
+            'selected_items.*' => ['integer'],
+        ]);
+
+        $cart = $this->getOrCreateCart((int) $request->user()->id);
+        $selectedIds = collect($data['selected_items'] ?? [])
+            ->map(fn ($value) => (int) $value)
+            ->filter(fn (int $value) => $value > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $cartItemIds = $cart->itens()->pluck('id')->map(fn ($value) => (int) $value)->all();
+        $invalidIds = array_diff($selectedIds, $cartItemIds);
+        if ($invalidIds !== []) {
+            throw ValidationException::withMessages([
+                'selected_items' => 'Foram encontrados itens inválidos para o checkout.',
+            ]);
+        }
+
+        DB::transaction(function () use ($cart, $selectedIds): void {
+            $cart->itens()->update(['selecionado' => false]);
+            if ($selectedIds !== []) {
+                $cart->itens()->whereIn('id', $selectedIds)->update(['selecionado' => true]);
+            }
+        });
+
+        if ($selectedIds === []) {
+            return redirect()
+                ->route('patient.cart.show')
+                ->withErrors(['selected_items' => 'Selecione pelo menos um item do carrinho para pagar.']);
+        }
+
+        return redirect()->route('patient.reservations.checkout');
+    }
+
+    public function reorder(Request $request, Reserva $reserva): RedirectResponse
+    {
+        if ((int) $reserva->paciente_id !== (int) $request->user()->id) {
+            abort(403);
+        }
+
+        $reserva->loadMissing(['itens.medicamento']);
+        $cart = $this->getOrCreateCart((int) $request->user()->id);
+        $addedCount = 0;
+        $skippedNames = [];
+
+        foreach ($reserva->itens as $item) {
+            $catalogItem = $this->resolveCatalogItem((int) $reserva->farmacia_id, (int) $item->medicamento_id);
+            $medicineName = (string) ($item->medicamento?->nome ?: $item->medicamento?->name ?: 'Medicamento');
+
+            if (! $catalogItem) {
+                $skippedNames[] = $medicineName;
+                continue;
+            }
+
+            $existingCartItem = $cart->itens()
+                ->where('farmacia_id', (int) $reserva->farmacia_id)
+                ->where('medicamento_id', (int) $item->medicamento_id)
+                ->first();
+
+            $targetQuantity = (int) $item->quantidade + (int) ($existingCartItem?->quantidade ?? 0);
+            $availableStock = $this->availableStockForReservation(
+                (int) $reserva->farmacia_id,
+                (int) $item->medicamento_id,
+                $catalogItem
+            );
+
+            if ($availableStock < $targetQuantity) {
+                $skippedNames[] = $medicineName;
+                continue;
+            }
+
+            if ($existingCartItem) {
+                $existingCartItem->quantidade = $targetQuantity;
+                $existingCartItem->selecionado = true;
+                $existingCartItem->save();
+            } else {
+                $cart->itens()->create([
+                    'farmacia_id' => (int) $reserva->farmacia_id,
+                    'medicamento_id' => (int) $item->medicamento_id,
+                    'quantidade' => (int) $item->quantidade,
+                    'selecionado' => true,
+                ]);
+            }
+
+            $addedCount++;
+        }
+
+        $message = $addedCount > 0
+            ? 'Itens adicionados novamente ao carrinho.'
+            : 'Nenhum item pôde ser recomprado agora.';
+
+        if ($skippedNames !== []) {
+            $message .= ' Alguns itens foram ignorados por indisponibilidade: '.implode(', ', array_unique($skippedNames)).'.';
+        }
+
+        return redirect()->route('patient.cart.show')->with('status', $message);
+    }
+
+    public function checkout(Request $request): View|RedirectResponse
+    {
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'paypal_status' => ['nullable', 'string', 'max:20'],
+            'token' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $query = trim((string) ($data['q'] ?? session('patient_last_public_query', '')));
+        $selectedItems = $this->selectedCartItemsForCheckout($request->user(), null);
+
+        if ($selectedItems->isEmpty()) {
+            return redirect()
+                ->route('patient.cart.show')
+                ->withErrors(['cart' => 'Selecione itens do carrinho antes de avançar para o pagamento.']);
+        }
+
+        $checkoutData = $this->buildCheckoutDataFromCartItems($selectedItems, $query);
+        $lineItems = collect($checkoutData['line_items']);
+        $singlePharmacy = $lineItems->pluck('farmacia_id')->unique()->count() === 1
+            ? $lineItems->first()
+            : null;
 
         $serverCapturePayload = null;
         $serverCaptureError = null;
         $paypalStatus = strtolower((string) ($data['paypal_status'] ?? ''));
         $paypalToken = trim((string) ($data['token'] ?? ''));
+
         if ($paypalStatus === 'approved' && $paypalToken !== '') {
             try {
-                $serverCapturePayload = $this->capturePayPalAndFinalize(
-                    $request,
-                    $paypalToken,
-                    [
-                        'farmacia_id' => (int) $data['farmacia_id'],
-                        'medicamento_id' => (int) $data['medicamento_id'],
-                        'quantidade' => (int) $data['quantidade'],
-                        'q' => trim((string) ($data['q'] ?? '')),
-                    ],
-                );
+                $serverCapturePayload = $this->capturePayPalAndFinalize($request, $paypalToken, $checkoutData);
 
                 $serverRedirectUrl = trim((string) ($serverCapturePayload['redirect_url'] ?? ''));
                 if ($serverRedirectUrl !== '') {
                     return redirect()->to($serverRedirectUrl)
-                        ->with('status', (string) ($serverCapturePayload['message'] ?? 'Pagamento confirmado e reserva criada com sucesso.'));
+                        ->with('status', (string) ($serverCapturePayload['message'] ?? 'Pagamento confirmado e reservas criadas com sucesso.'));
                 }
             } catch (ValidationException $e) {
                 $serverCaptureError = $e->getMessage() !== 'The given data was invalid.'
                     ? $e->getMessage()
                     : 'Não foi possível confirmar o pagamento no PayPal.';
             } catch (Throwable $e) {
-                Log::error('Falha ao capturar pagamento PayPal no checkout', [
+                Log::error('Falha ao capturar pagamento PayPal no checkout do carrinho', [
                     'order_id' => $paypalToken,
                     'error' => $e->getMessage(),
                 ]);
@@ -97,18 +344,13 @@ class ReservationController extends Controller
         }
 
         return view('patient.reservation-payment', [
-            'catalogItem' => $catalogItem,
-            'quantidade' => (int) $data['quantidade'],
-            'query' => trim((string) ($data['q'] ?? '')),
-            'total' => (float) $resumoPagamento['total_reserva'],
-            'valorEntrada' => (float) $resumoPagamento['valor_entrada'],
-            'valorRestante' => (float) $resumoPagamento['valor_restante'],
-            'percentualEntrada' => (int) $resumoPagamento['percentual_entrada'],
-            'exigeReceita' => (bool) $resumoPagamento['exige_receita'],
+            'cartItems' => $lineItems,
+            'cartSummary' => $checkoutData,
+            'query' => $query,
             'paypalClientId' => $this->paypalClientId(),
             'paypalCurrency' => $this->paypalCurrency(),
-            'pharmacyLatitude' => $catalogItem->farmacia?->latitude,
-            'pharmacyLongitude' => $catalogItem->farmacia?->longitude,
+            'pharmacyLatitude' => $singlePharmacy['pharmacy_latitude'] ?? null,
+            'pharmacyLongitude' => $singlePharmacy['pharmacy_longitude'] ?? null,
             'patientLatitude' => $request->user()?->latitude,
             'patientLongitude' => $request->user()?->longitude,
             'serverCapturePayload' => $serverCapturePayload,
@@ -116,38 +358,49 @@ class ReservationController extends Controller
         ]);
     }
 
+    public function mpesaPaymentPage(Request $request): View|RedirectResponse
+    {
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
+        $query = trim((string) ($data['q'] ?? session('patient_last_public_query', '')));
+        $selectedItems = $this->selectedCartItemsForCheckout($request->user(), null);
+
+        if ($selectedItems->isEmpty()) {
+            return redirect()->route('patient.cart.show')
+                ->withErrors(['cart' => 'Selecione itens do carrinho antes de avançar para o pagamento.']);
+        }
+
+        $checkoutData = $this->buildCheckoutDataFromCartItems($selectedItems, $query);
+
+        return view('patient.mpesa-payment', [
+            'cartItems' => collect($checkoutData['line_items']),
+            'checkoutData' => $checkoutData,
+            'query' => $query,
+            'patient' => $request->user(),
+        ]);
+    }
+
     public function createPayPalOrder(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'farmacia_id' => ['required', 'integer', 'exists:pharmacies,id'],
-            'medicamento_id' => ['required', 'integer', 'exists:medicines,id'],
-            'quantidade' => ['required', 'integer', 'min:1', 'max:999'],
+            'selected_item_ids' => ['nullable', 'array'],
+            'selected_item_ids.*' => ['integer'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $catalogItem = FarmaciaMedicamento::query()
-            ->with(['farmacia', 'medicamento'])
-            ->where('farmacia_id', $data['farmacia_id'])
-            ->where('medicamento_id', $data['medicamento_id'])
-            ->where('ativo', true)
-            ->whereHas('farmacia', fn ($query) => $query->where('estado', 'aprovada'))
-            ->first();
-
-        if (! $catalogItem) {
-            return response()->json(['message' => 'Medicamento indisponivel para reserva.'], 422);
-        }
-
-        $availableStock = $this->availableStockForReservation(
-            (int) $data['farmacia_id'],
-            (int) $data['medicamento_id'],
-            $catalogItem
+        $selectedItems = $this->selectedCartItemsForCheckout(
+            $request->user(),
+            $data['selected_item_ids'] ?? null
         );
-        if ($availableStock < (int) $data['quantidade']) {
-            return response()->json(['message' => 'Quantidade indisponivel no estoque.'], 422);
+
+        if ($selectedItems->isEmpty()) {
+            return response()->json(['message' => 'Selecione pelo menos um item do carrinho para pagar.'], 422);
         }
 
         try {
-            $resumoPagamento = $this->resumoPagamentoReserva($catalogItem, (int) $data['quantidade']);
+            $checkoutData = $this->buildCheckoutDataFromCartItems(
+                $selectedItems,
+                trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
+            );
             $currency = $this->paypalCurrency();
             $accessToken = $this->paypalAccessToken();
 
@@ -158,25 +411,19 @@ class ReservationController extends Controller
                     'intent' => 'CAPTURE',
                     'application_context' => [
                         'return_url' => route('patient.reservations.checkout', [
-                            'farmacia_id' => (int) $data['farmacia_id'],
-                            'medicamento_id' => (int) $data['medicamento_id'],
-                            'quantidade' => (int) $data['quantidade'],
-                            'q' => trim((string) ($data['q'] ?? '')),
+                            'q' => trim((string) ($checkoutData['q'] ?? '')),
                             'paypal_status' => 'approved',
                         ]),
                         'cancel_url' => route('patient.reservations.checkout', [
-                            'farmacia_id' => (int) $data['farmacia_id'],
-                            'medicamento_id' => (int) $data['medicamento_id'],
-                            'quantidade' => (int) $data['quantidade'],
-                            'q' => trim((string) ($data['q'] ?? '')),
+                            'q' => trim((string) ($checkoutData['q'] ?? '')),
                             'paypal_status' => 'cancelled',
                         ]),
                     ],
                     'purchase_units' => [[
-                        'description' => 'Reserva de medicamento IdeFarm',
+                        'description' => 'Reserva de medicamentos IdeFarm',
                         'amount' => [
                             'currency_code' => $currency,
-                            'value' => number_format((float) $resumoPagamento['valor_entrada'], 2, '.', ''),
+                            'value' => number_format((float) $checkoutData['valor_entrada_total'], 2, '.', ''),
                         ],
                     ]],
                 ]);
@@ -191,11 +438,11 @@ class ReservationController extends Controller
 
             $orderId = (string) $createOrderResponse->json('id');
             if ($orderId === '') {
-                return response()->json(['message' => 'Resposta invalida do PayPal.'], 422);
+                return response()->json(['message' => 'Resposta inválida do PayPal.'], 422);
             }
         } catch (ConnectionException $e) {
             return response()->json([
-                'message' => 'Falha de conexao SSL com o PayPal. Configure certificados CA locais ou defina PAYPAL_SSL_VERIFY=false no .env (apenas ambiente local).',
+                'message' => 'Falha de conexão SSL com o PayPal. Configure certificados CA locais ou defina PAYPAL_SSL_VERIFY=false no .env (apenas ambiente local).',
             ], 422);
         } catch (ValidationException $e) {
             return response()->json([
@@ -209,12 +456,7 @@ class ReservationController extends Controller
             ], 500);
         }
 
-        $request->session()->put('paypal_checkout.'.$orderId, [
-            'farmacia_id' => (int) $data['farmacia_id'],
-            'medicamento_id' => (int) $data['medicamento_id'],
-            'quantidade' => (int) $data['quantidade'],
-            'q' => trim((string) ($data['q'] ?? '')),
-        ]);
+        $request->session()->put('paypal_checkout.'.$orderId, $checkoutData);
 
         $approveUrl = collect((array) $createOrderResponse->json('links'))
             ->firstWhere('rel', 'approve')['href'] ?? null;
@@ -228,39 +470,27 @@ class ReservationController extends Controller
     public function startPayPalCheckout(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'farmacia_id' => ['required', 'integer', 'exists:pharmacies,id'],
-            'medicamento_id' => ['required', 'integer', 'exists:medicines,id'],
-            'quantidade' => ['required', 'integer', 'min:1', 'max:999'],
+            'selected_item_ids' => ['nullable', 'array'],
+            'selected_item_ids.*' => ['integer'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $catalogItem = FarmaciaMedicamento::query()
-            ->with(['farmacia', 'medicamento'])
-            ->where('farmacia_id', $data['farmacia_id'])
-            ->where('medicamento_id', $data['medicamento_id'])
-            ->where('ativo', true)
-            ->whereHas('farmacia', fn ($query) => $query->where('estado', 'aprovada'))
-            ->first();
-
-        if (! $catalogItem) {
-            return back()->withErrors([
-                'quantidade' => 'Medicamento indisponivel para reserva.',
-            ])->withInput();
-        }
-
-        $availableStock = $this->availableStockForReservation(
-            (int) $data['farmacia_id'],
-            (int) $data['medicamento_id'],
-            $catalogItem
+        $selectedItems = $this->selectedCartItemsForCheckout(
+            $request->user(),
+            $data['selected_item_ids'] ?? null
         );
-        if ($availableStock < (int) $data['quantidade']) {
-            return back()->withErrors([
-                'quantidade' => 'Quantidade indisponivel no estoque.',
-            ])->withInput();
+
+        if ($selectedItems->isEmpty()) {
+            return redirect()
+                ->route('patient.cart.show')
+                ->withErrors(['selected_items' => 'Selecione pelo menos um item do carrinho para pagar.']);
         }
 
         try {
-            $resumoPagamento = $this->resumoPagamentoReserva($catalogItem, (int) $data['quantidade']);
+            $checkoutData = $this->buildCheckoutDataFromCartItems(
+                $selectedItems,
+                trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
+            );
             $currency = $this->paypalCurrency();
             $accessToken = $this->paypalAccessToken();
 
@@ -271,72 +501,61 @@ class ReservationController extends Controller
                     'intent' => 'CAPTURE',
                     'application_context' => [
                         'return_url' => route('patient.reservations.checkout', [
-                            'farmacia_id' => (int) $data['farmacia_id'],
-                            'medicamento_id' => (int) $data['medicamento_id'],
-                            'quantidade' => (int) $data['quantidade'],
-                            'q' => trim((string) ($data['q'] ?? '')),
+                            'q' => trim((string) ($checkoutData['q'] ?? '')),
                             'paypal_status' => 'approved',
                         ]),
                         'cancel_url' => route('patient.reservations.checkout', [
-                            'farmacia_id' => (int) $data['farmacia_id'],
-                            'medicamento_id' => (int) $data['medicamento_id'],
-                            'quantidade' => (int) $data['quantidade'],
-                            'q' => trim((string) ($data['q'] ?? '')),
+                            'q' => trim((string) ($checkoutData['q'] ?? '')),
                             'paypal_status' => 'cancelled',
                         ]),
                     ],
                     'purchase_units' => [[
-                        'description' => 'Reserva de medicamento IdeFarm',
+                        'description' => 'Reserva de medicamentos IdeFarm',
                         'amount' => [
                             'currency_code' => $currency,
-                            'value' => number_format((float) $resumoPagamento['valor_entrada'], 2, '.', ''),
+                            'value' => number_format((float) $checkoutData['valor_entrada_total'], 2, '.', ''),
                         ],
                     ]],
                 ]);
 
             if (! $createOrderResponse->successful()) {
                 return back()->withErrors([
-                    'quantidade' => 'Falha ao iniciar pagamento no PayPal. '.$this->formatPayPalError($createOrderResponse->json()),
+                    'selected_items' => 'Falha ao iniciar pagamento no PayPal. '.$this->formatPayPalError($createOrderResponse->json()),
                 ])->withInput();
             }
 
             $orderId = (string) $createOrderResponse->json('id');
             if ($orderId === '') {
                 return back()->withErrors([
-                    'quantidade' => 'Resposta invalida do PayPal.',
+                    'selected_items' => 'Resposta inválida do PayPal.',
                 ])->withInput();
             }
 
-            $request->session()->put('paypal_checkout.'.$orderId, [
-                'farmacia_id' => (int) $data['farmacia_id'],
-                'medicamento_id' => (int) $data['medicamento_id'],
-                'quantidade' => (int) $data['quantidade'],
-                'q' => trim((string) ($data['q'] ?? '')),
-            ]);
+            $request->session()->put('paypal_checkout.'.$orderId, $checkoutData);
 
             $approveUrl = collect((array) $createOrderResponse->json('links'))
                 ->firstWhere('rel', 'approve')['href'] ?? null;
 
             if (! is_string($approveUrl) || trim($approveUrl) === '') {
                 return back()->withErrors([
-                    'quantidade' => 'URL de aprovacao PayPal nao retornada.',
+                    'selected_items' => 'URL de aprovação PayPal não retornada.',
                 ])->withInput();
             }
 
             return redirect()->away($approveUrl);
         } catch (ConnectionException $e) {
             return back()->withErrors([
-                'quantidade' => 'Falha de conexao com o PayPal.',
+                'selected_items' => 'Falha de conexão com o PayPal.',
             ])->withInput();
         } catch (ValidationException $e) {
             return back()->withErrors([
-                'quantidade' => $e->getMessage() !== 'The given data was invalid.'
+                'selected_items' => $e->getMessage() !== 'The given data was invalid.'
                     ? $e->getMessage()
-                    : 'Nao foi possivel autenticar com o PayPal.',
+                    : 'Não foi possível autenticar com o PayPal.',
             ])->withInput();
         } catch (Throwable $e) {
             return back()->withErrors([
-                'quantidade' => 'Erro interno ao iniciar pagamento.',
+                'selected_items' => 'Erro interno ao iniciar pagamento.',
             ])->withInput();
         }
     }
@@ -345,17 +564,14 @@ class ReservationController extends Controller
     {
         $data = $request->validate([
             'order_id' => ['required', 'string', 'max:64'],
-            'farmacia_id' => ['nullable', 'integer', 'exists:pharmacies,id'],
-            'medicamento_id' => ['nullable', 'integer', 'exists:medicines,id'],
-            'quantidade' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'selected_item_ids' => ['nullable', 'array'],
+            'selected_item_ids.*' => ['integer'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
         try {
             $checkoutData = $this->resolveCheckoutData($request, $data['order_id'], [
-                'farmacia_id' => $data['farmacia_id'] ?? null,
-                'medicamento_id' => $data['medicamento_id'] ?? null,
-                'quantidade' => $data['quantidade'] ?? null,
+                'selected_item_ids' => $data['selected_item_ids'] ?? null,
                 'q' => $data['q'] ?? null,
             ]);
             $payload = $this->capturePayPalAndFinalize($request, $data['order_id'], $checkoutData);
@@ -372,6 +588,84 @@ class ReservationController extends Controller
         }
 
         return response()->json($payload);
+    }
+
+    public function pagarMpesa(Request $request): JsonResponse
+    {
+        $request->merge([
+            'phone' => preg_replace('/[\s-]+/', '', (string) $request->input('phone')),
+        ]);
+        $data = $request->validate([
+            'phone' => ['required', 'regex:/^(?:\+?258)?8[45]\d{7}$/'],
+            'selected_item_ids' => ['nullable', 'array'],
+            'selected_item_ids.*' => ['integer'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'customer_name' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190'],
+        ], [
+            'phone.regex' => 'Informe um número M-Pesa Vodacom válido: prefixo 84 ou 85 seguido de sete dígitos, com ou sem indicativo 258.',
+        ]);
+
+        $selectedItems = $this->selectedCartItemsForCheckout($request->user(), $data['selected_item_ids'] ?? null);
+        if ($selectedItems->isEmpty()) {
+            return response()->json(['message' => 'Selecione pelo menos um item para pagar.'], 422);
+        }
+
+        try {
+            $checkoutData = $this->buildCheckoutDataFromCartItems(
+                $selectedItems,
+                trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
+            );
+            require_once base_path('mpesa.php');
+            $valor = (float) $checkoutData['valor_entrada_total'];
+            $telefoneMpesa = preg_replace('/\D+/', '', (string) $data['phone']);
+            if (str_starts_with($telefoneMpesa, '258') && strlen($telefoneMpesa) === 12) {
+                $telefoneMpesa = substr($telefoneMpesa, 3);
+            }
+            $numeroTenant = trim((string) config('services.mpesa.tenant_number'));
+            $feePercent = (float) SystemSetting::getValue(
+                'platform_fee_percent',
+                (string) config('idefarm.platform_fee_percent', 10)
+            );
+            $feeMin = (float) SystemSetting::getValue(
+                'platform_fee_min',
+                (string) config('idefarm.platform_fee_min', 0)
+            );
+            $comissao = min($valor, max(round($valor * ($feePercent / 100), 2), $feeMin));
+            $result = \pagarMpesa($valor, $telefoneMpesa, $numeroTenant, $comissao);
+            $reference = (string) ($result['reference'] ?? '');
+
+            if (($result['status'] ?? '') === 'success') {
+                $reservas = $this->finalizeReservationsFromCheckout(
+                    (int) $request->user()->id,
+                    $checkoutData,
+                    'mpesa',
+                    $reference
+                );
+                return response()->json($this->buildCapturePayload(
+                    $reservas,
+                    trim((string) ($checkoutData['q'] ?? '')),
+                    'Pagamento M-Pesa confirmado e reservas criadas com sucesso.'
+                ));
+            }
+
+            if (($result['status'] ?? '') === 'pending') {
+                return response()->json([
+                    'status' => 'pending',
+                    'reference' => $reference,
+                    'message' => 'Pedido enviado. Confirme o pagamento no seu telefone M-Pesa; as reservas só serão criadas após a confirmação do gateway.',
+                ], 202);
+            }
+
+            return response()->json([
+                'message' => $result['message'] ?: 'Não foi possível iniciar o pagamento M-Pesa.',
+            ], 422);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            Log::error('Falha ao iniciar pagamento M-Pesa', ['error' => $e->getMessage()]);
+            return response()->json(['message' => 'Erro interno ao iniciar o pagamento M-Pesa.'], 500);
+        }
     }
 
     public function success(Request $request, Reserva $reserva): View
@@ -408,48 +702,108 @@ class ReservationController extends Controller
         ]);
     }
 
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'selected_item_ids' => ['nullable', 'array'],
+            'selected_item_ids.*' => ['integer'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'metodo_pagamento' => ['required', 'string', 'in:paypal'],
+            'referencia_pagamento' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $selectedItems = $this->selectedCartItemsForCheckout(
+            $request->user(),
+            $data['selected_item_ids'] ?? null
+        );
+
+        if ($selectedItems->isEmpty()) {
+            return redirect()
+                ->route('patient.cart.show')
+                ->withErrors(['selected_items' => 'Selecione itens do carrinho antes de pagar.']);
+        }
+
+        $checkoutData = $this->buildCheckoutDataFromCartItems(
+            $selectedItems,
+            trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
+        );
+
+        $reservas = $this->finalizeReservationsFromCheckout(
+            (int) $request->user()->id,
+            $checkoutData,
+            (string) $data['metodo_pagamento'],
+            (string) ($data['referencia_pagamento'] ?? '')
+        );
+
+        $payload = $this->buildCapturePayload(
+            $reservas,
+            trim((string) ($checkoutData['q'] ?? '')),
+            'Pagamento confirmado e reservas criadas com sucesso.'
+        );
+
+        return redirect()->to((string) $payload['redirect_url'])->with('status', (string) $payload['message']);
+    }
+
     private function resolveCheckoutData(Request $request, string $orderId, array $fallback): array
     {
         $checkoutData = $request->session()->get('paypal_checkout.'.$orderId);
-        if (! is_array($checkoutData)) {
-            if (
-                empty($fallback['farmacia_id'])
-                || empty($fallback['medicamento_id'])
-                || empty($fallback['quantidade'])
-            ) {
-                throw ValidationException::withMessages([
-                'order_id' => 'Sessao de checkout expirada. Recarregue a pagina e tente novamente.',
-                ]);
-            }
-
-            $checkoutData = [
-                'farmacia_id' => (int) $fallback['farmacia_id'],
-                'medicamento_id' => (int) $fallback['medicamento_id'],
-                'quantidade' => (int) $fallback['quantidade'],
-                'q' => trim((string) ($fallback['q'] ?? '')),
-            ];
+        if (is_array($checkoutData)) {
+            return $checkoutData;
         }
 
-        return $checkoutData;
+        $selectedItems = $this->selectedCartItemsForCheckout(
+            $request->user(),
+            $fallback['selected_item_ids'] ?? null
+        );
+
+        if ($selectedItems->isEmpty()) {
+            throw ValidationException::withMessages([
+                'order_id' => 'Sessão de checkout expirada. Recarregue a página e tente novamente.',
+            ]);
+        }
+
+        return $this->buildCheckoutDataFromCartItems(
+            $selectedItems,
+            trim((string) ($fallback['q'] ?? session('patient_last_public_query', '')))
+        );
     }
 
-    private function buildCapturePayload(Reserva $reserva, string $query, string $message): array
+    private function buildCapturePayload(Collection $reservas, string $query, string $message): array
     {
         $reserveMoreUrl = $query !== ''
             ? route('public.search', ['q' => $query])
             : route('home');
         $trackReservationUrl = route('patient.dashboard').'#patient-reservations';
-        $successUrl = $this->reservationSuccessUrl($reserva, $query);
+        $reservas = $reservas->values();
+
+        if ($reservas->count() === 1) {
+            /** @var Reserva $reserva */
+            $reserva = $reservas->first();
+            $successUrl = $this->reservationSuccessUrl($reserva, $query);
+
+            return [
+                'message' => $message,
+                'reserve_more_url' => $reserveMoreUrl,
+                'track_reservation_url' => $trackReservationUrl,
+                'success_url' => $successUrl,
+                'redirect_url' => $successUrl,
+                'reservation_id' => $reserva->id,
+                'reservation_ids' => [$reserva->id],
+                'reservation_number' => $reserva->farmacia_reserva_id ?: $reserva->id,
+                'pickup_code' => (string) ($reserva->codigo_levantamento ?? ''),
+            ];
+        }
 
         return [
             'message' => $message,
             'reserve_more_url' => $reserveMoreUrl,
             'track_reservation_url' => $trackReservationUrl,
-            'success_url' => $successUrl,
-            'redirect_url' => $successUrl,
-            'reservation_id' => $reserva->id,
-            'reservation_number' => $reserva->farmacia_reserva_id ?: $reserva->id,
-            'pickup_code' => (string) ($reserva->codigo_levantamento ?? ''),
+            'success_url' => $trackReservationUrl,
+            'redirect_url' => $trackReservationUrl,
+            'reservation_id' => (int) ($reservas->first()?->id ?? 0),
+            'reservation_ids' => $reservas->pluck('id')->map(fn ($value) => (int) $value)->all(),
+            'reservations_count' => $reservas->count(),
+            'pickup_code' => '',
         ];
     }
 
@@ -482,7 +836,7 @@ class ReservationController extends Controller
                 ->post($this->paypalBaseUrl().'/v2/checkout/orders/'.$orderId.'/capture');
         } catch (ConnectionException $e) {
             throw ValidationException::withMessages([
-                'order_id' => 'Falha de conexao SSL com o PayPal durante captura.',
+                'order_id' => 'Falha de conexão SSL com o PayPal durante a captura.',
             ]);
         } catch (ValidationException $e) {
             throw ValidationException::withMessages([
@@ -495,7 +849,7 @@ class ReservationController extends Controller
             $issue = strtoupper((string) ($capturePayload['details'][0]['issue'] ?? ''));
 
             if ($issue === 'ORDER_ALREADY_CAPTURED') {
-                Log::info('PayPal order ja estava capturada. Reutilizando detalhes da ordem.', [
+                Log::info('PayPal order já estava capturada. Reutilizando detalhes da ordem.', [
                     'order_id' => $orderId,
                     'status' => $captureResponse->status(),
                 ]);
@@ -531,37 +885,33 @@ class ReservationController extends Controller
         $captureStatus = (string) $captureResponse->json('status');
         if (strtoupper($captureStatus) !== 'COMPLETED') {
             throw ValidationException::withMessages([
-                'order_id' => 'Pagamento n?o conclu?do no PayPal.',
+                'order_id' => 'Pagamento não concluído no PayPal.',
             ]);
         }
 
         $captureId = (string) ($captureResponse->json('purchase_units.0.payments.captures.0.id') ?? $orderId);
         $estadoPagamento = 'pago_paypal_'.$captureId;
-        $existingItem = ReservaItem::query()
-            ->where('estado_pagamento', $estadoPagamento)
-            ->first();
 
-        if ($existingItem) {
-            $existingReservation = Reserva::query()->find($existingItem->reserva_id);
-            if ($existingReservation) {
-                $payload = $this->buildCapturePayload(
-                    $existingReservation,
-                    trim((string) ($checkoutData['q'] ?? '')),
-                    'Pagamento confirmado. A reserva j? estava registrada.'
-                );
-                $this->storeCapturedOrderInSession($request, $orderId, $payload);
+        $existingReservations = Reserva::query()
+            ->whereIn('id', ReservaItem::query()
+                ->where('estado_pagamento', $estadoPagamento)
+                ->pluck('reserva_id'))
+            ->get();
 
-                return $payload;
-            }
+        if ($existingReservations->isNotEmpty()) {
+            $payload = $this->buildCapturePayload(
+                $existingReservations,
+                trim((string) ($checkoutData['q'] ?? '')),
+                'Pagamento confirmado. As reservas já estavam registradas.'
+            );
+            $this->storeCapturedOrderInSession($request, $orderId, $payload);
+
+            return $payload;
         }
 
-        $reserva = $this->finalizeReservation(
-            $request->user()->id,
-            [
-                'farmacia_id' => (int) $checkoutData['farmacia_id'],
-                'medicamento_id' => (int) $checkoutData['medicamento_id'],
-                'quantidade' => (int) $checkoutData['quantidade'],
-            ],
+        $reservas = $this->finalizeReservationsFromCheckout(
+            (int) $request->user()->id,
+            $checkoutData,
             'paypal',
             $captureId
         );
@@ -569,147 +919,370 @@ class ReservationController extends Controller
         $request->session()->forget('paypal_checkout.'.$orderId);
 
         $payload = $this->buildCapturePayload(
-            $reserva,
+            $reservas,
             trim((string) ($checkoutData['q'] ?? '')),
-            'Pagamento confirmado e reserva criada com sucesso.'
+            $reservas->count() > 1
+                ? 'Pagamento confirmado e reservas criadas com sucesso.'
+                : 'Pagamento confirmado e reserva criada com sucesso.'
         );
         $this->storeCapturedOrderInSession($request, $orderId, $payload);
 
         return $payload;
     }
 
-public function store(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'farmacia_id' => ['required', 'integer', 'exists:pharmacies,id'],
-            'medicamento_id' => ['required', 'integer', 'exists:medicines,id'],
-            'quantidade' => ['required', 'integer', 'min:1', 'max:999'],
-            'q' => ['nullable', 'string', 'max:120'],
-            'metodo_pagamento' => ['required', 'string', 'in:paypal'],
-            'referencia_pagamento' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $this->finalizeReservation(
-            $request->user()->id,
-            $data,
-            (string) $data['metodo_pagamento'],
-            (string) ($data['referencia_pagamento'] ?? '')
-        );
-
-        $query = trim((string) ($data['q'] ?? ''));
-
-        if ($query !== '') {
-            return redirect()->route('public.search', ['q' => $query])
-                ->with('status', 'Pagamento confirmado e reserva criada com sucesso.');
+    private function finalizeReservationsFromCheckout(
+        int $patientId,
+        array $checkoutData,
+        string $paymentMethod,
+        string $paymentReference = ''
+    ): Collection {
+        $lineItems = collect($checkoutData['line_items'] ?? []);
+        if ($lineItems->isEmpty()) {
+            throw ValidationException::withMessages([
+                'selected_items' => 'Não existem itens válidos para concluir esta reserva.',
+            ]);
         }
 
-        return redirect()->route('home')->with('status', 'Pagamento confirmado e reserva criada com sucesso.');
+        $estadoPagamento = 'pago_'.strtolower($paymentMethod);
+        if (trim($paymentReference) !== '') {
+            $estadoPagamento .= '_'.$paymentReference;
+        }
+
+        $reservas = DB::transaction(function () use ($patientId, $lineItems, $estadoPagamento, $paymentMethod): Collection {
+            $reservationsByPharmacy = [];
+            $notificationPayloads = [];
+
+            foreach ($lineItems as $lineItem) {
+                $farmaciaId = (int) ($lineItem['farmacia_id'] ?? 0);
+                $medicamentoId = (int) ($lineItem['medicamento_id'] ?? 0);
+                $quantidade = (int) ($lineItem['quantidade'] ?? 0);
+
+                $catalogItem = $this->resolveCatalogItem($farmaciaId, $medicamentoId, true);
+                if (! $catalogItem) {
+                    throw ValidationException::withMessages([
+                        'selected_items' => 'Um dos itens do carrinho deixou de estar disponível para reserva.',
+                    ]);
+                }
+
+                $availableStock = $this->availableStockForReservation($farmaciaId, $medicamentoId, $catalogItem);
+                if ($availableStock < $quantidade) {
+                    $medicineName = (string) ($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name ?: 'Medicamento');
+                    throw ValidationException::withMessages([
+                        'selected_items' => "Estoque insuficiente para {$medicineName}. Revise o carrinho antes de pagar.",
+                    ]);
+                }
+
+                $catalogItem->estoque = max(0, (int) $catalogItem->estoque - $quantidade);
+                $catalogItem->save();
+
+                if (! isset($reservationsByPharmacy[$farmaciaId])) {
+                    $nextPharmacyReservationId = ((int) Reserva::query()
+                        ->where('farmacia_id', $farmaciaId)
+                        ->lockForUpdate()
+                        ->max('farmacia_reserva_id')) + 1;
+
+                    $reserva = Reserva::create([
+                        'paciente_id' => $patientId,
+                        'farmacia_id' => $farmaciaId,
+                        'farmacia_reserva_id' => $nextPharmacyReservationId,
+                        'estado' => 'confirmada',
+                        'codigo_levantamento' => $this->generatePickupCode(),
+                    ]);
+
+                    if ($this->supportsPickupCodeExpiration()) {
+                        $reserva->pickup_code_expires_at = now()->addHours($this->pickupCodeValidityHours());
+                        $reserva->save();
+                    }
+
+                    $reservationsByPharmacy[$farmaciaId] = $reserva;
+                    $notificationPayloads[$farmaciaId] = [
+                        'farmacia_id' => $farmaciaId,
+                        'reservation_id' => $reserva->id,
+                        'reserva_farmacia_id' => $reserva->farmacia_reserva_id,
+                        'itens' => [],
+                    ];
+                }
+
+                $reserva = $reservationsByPharmacy[$farmaciaId];
+                $unitPrice = round((float) ($lineItem['preco_unitario'] ?? $catalogItem->preco ?? 0), 2);
+
+                ReservaItem::create([
+                    'reserva_id' => $reserva->id,
+                    'medicamento_id' => $medicamentoId,
+                    'quantidade' => $quantidade,
+                    'preco' => $unitPrice,
+                    'estado_pagamento' => $estadoPagamento,
+                    'data_pagamento' => now()->toDateString(),
+                    'stock_baixado_em' => now(),
+                ]);
+
+                $medicineName = (string) ($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name ?: 'Medicamento');
+                $notificationPayloads[$farmaciaId]['itens'][] = [
+                    'farmaco' => $medicineName,
+                    'quantidade' => $quantidade,
+                    'preco' => $unitPrice,
+                    'estado_pagamento' => $estadoPagamento,
+                    'medicamento_id' => $medicamentoId,
+                ];
+            }
+
+            $patientName = (string) (User::query()->whereKey($patientId)->value('name') ?: 'Paciente');
+            $this->storeReservationNotifications(collect($notificationPayloads), $patientId, $patientName, strtolower($paymentMethod));
+
+            CarrinhoReservaItem::query()
+                ->whereIn('id', $lineItems->pluck('cart_item_id')->filter()->map(fn ($value) => (int) $value)->all())
+                ->delete();
+
+            return collect(array_values($reservationsByPharmacy))
+                ->map(fn (Reserva $reserva) => $reserva->fresh(['farmacia', 'itens.medicamento']));
+        });
+
+        return $reservas;
     }
 
-    private function finalizeReservation(int $patientId, array $data, string $paymentMethod, string $paymentReference = ''): Reserva
-    {
-        return DB::transaction(function () use ($patientId, $data, $paymentMethod, $paymentReference): Reserva {
-            $catalogItem = FarmaciaMedicamento::query()
-                ->with('farmacia')
-                ->where('farmacia_id', (int) $data['farmacia_id'])
-                ->where('medicamento_id', (int) $data['medicamento_id'])
-                ->where('ativo', true)
-                ->lockForUpdate()
-                ->firstOrFail();
+    private function storeReservationNotifications(
+        Collection $notificationPayloads,
+        int $patientId,
+        string $patientName,
+        string $paymentMethod
+    ): void {
+        if (! Schema::hasTable('pharmacy_notifications')) {
+            return;
+        }
 
-            if (strtolower((string) ($catalogItem->farmacia?->estado ?? '')) !== 'aprovada') {
+        foreach ($notificationPayloads as $payload) {
+            try {
+                $itens = collect($payload['itens'] ?? []);
+                $itemNames = $itens->pluck('farmaco')->filter()->values();
+                $message = $itemNames->count() > 1
+                    ? "{$patientName} reservou {$itemNames->count()} medicamentos."
+                    : "{$patientName} reservou ".(string) ($itemNames->first() ?: 'medicamentos').'.';
+
+                PharmacyNotification::create([
+                    'pharmacy_id' => (int) $payload['farmacia_id'],
+                    'farmacia_id' => (int) $payload['farmacia_id'],
+                    'type' => 'new_reservation',
+                    'title' => 'Nova reserva recebida',
+                    'message' => $message,
+                    'data' => [
+                        'reservation_id' => (int) $payload['reservation_id'],
+                        'reserva_farmacia_id' => (int) $payload['reserva_farmacia_id'],
+                        'patient_id' => $patientId,
+                        'reserva' => (int) $payload['reserva_farmacia_id'],
+                        'paciente' => $patientName,
+                        'itens' => $itens->all(),
+                        'metodo_pagamento' => $paymentMethod,
+                    ],
+                    'is_read' => false,
+                    'read_at' => null,
+                ]);
+            } catch (Throwable $notificationException) {
+                Log::warning('Reserva criada, mas falhou ao registrar notificação da farmácia.', [
+                    'reservation_id' => (int) ($payload['reservation_id'] ?? 0),
+                    'farmacia_id' => (int) ($payload['farmacia_id'] ?? 0),
+                    'error' => $notificationException->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    private function buildCheckoutDataFromCartItems(Collection $cartItems, string $query = ''): array
+    {
+        $catalogMap = $this->catalogMapForCartItems($cartItems);
+
+        $lineItems = $cartItems->map(function (CarrinhoReservaItem $cartItem) use ($catalogMap): array {
+            $catalogItem = $catalogMap->get($this->catalogKey((int) $cartItem->farmacia_id, (int) $cartItem->medicamento_id));
+            if (! $catalogItem) {
                 throw ValidationException::withMessages([
-                    'quantidade' => 'A farmácia selecionada não está disponível para reservas.',
+                    'selected_items' => 'Um dos itens selecionados deixou de estar disponível para reserva.',
                 ]);
             }
 
             $availableStock = $this->availableStockForReservation(
-                (int) $data['farmacia_id'],
-                (int) $data['medicamento_id'],
+                (int) $cartItem->farmacia_id,
+                (int) $cartItem->medicamento_id,
                 $catalogItem
             );
-            if ($availableStock < (int) $data['quantidade']) {
+
+            if ($availableStock < (int) $cartItem->quantidade) {
+                $medicineName = (string) ($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name ?: 'Medicamento');
                 throw ValidationException::withMessages([
-                    'quantidade' => 'Quantidade indisponivel para reserva.',
+                    'selected_items' => "Estoque insuficiente para {$medicineName}. Atualize o carrinho antes de pagar.",
                 ]);
             }
 
-            $catalogItem->estoque = max(0, (int) $catalogItem->estoque - (int) $data['quantidade']);
-            $catalogItem->save();
+            $resumo = $this->resumoPagamentoReserva($catalogItem, (int) $cartItem->quantidade);
 
-            $nextPharmacyReservationId = ((int) Reserva::query()
-                ->where('farmacia_id', (int) $data['farmacia_id'])
-                ->lockForUpdate()
-                ->max('farmacia_reserva_id')) + 1;
+            return [
+                'cart_item_id' => (int) $cartItem->id,
+                'farmacia_id' => (int) $cartItem->farmacia_id,
+                'medicamento_id' => (int) $cartItem->medicamento_id,
+                'quantidade' => (int) $cartItem->quantidade,
+                'nome_farmacia' => (string) ($catalogItem->farmacia?->nome ?: $cartItem->farmacia?->nome ?: 'Farmácia'),
+                'nome_medicamento' => (string) ($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name ?: $cartItem->medicamento?->nome ?: $cartItem->medicamento?->name ?: 'Medicamento'),
+                'preco_unitario' => round((float) $catalogItem->preco, 2),
+                'total_reserva' => (float) $resumo['total_reserva'],
+                'valor_entrada' => (float) $resumo['valor_entrada'],
+                'valor_restante' => (float) $resumo['valor_restante'],
+                'percentual_entrada' => (int) $resumo['percentual_entrada'],
+                'exige_receita' => (bool) $resumo['exige_receita'],
+                'pharmacy_latitude' => $catalogItem->farmacia?->latitude,
+                'pharmacy_longitude' => $catalogItem->farmacia?->longitude,
+                'pharmacy_address' => (string) ($catalogItem->farmacia?->endereco ?: $catalogItem->farmacia?->address ?: ''),
+            ];
+        })->values();
 
-            $reserva = Reserva::create([
-                'paciente_id' => $patientId,
-                'farmacia_id' => (int) $data['farmacia_id'],
-                'farmacia_reserva_id' => $nextPharmacyReservationId,
-                'estado' => 'confirmada',
-                'codigo_levantamento' => $this->generatePickupCode(),
-            ]);
-            if ($this->supportsPickupCodeExpiration()) {
-                $reserva->pickup_code_expires_at = now()->addHours($this->pickupCodeValidityHours());
-                $reserva->save();
-            }
+        return [
+            'q' => $query,
+            'cart_item_ids' => $lineItems->pluck('cart_item_id')->all(),
+            'line_items' => $lineItems->all(),
+            'itens_count' => $lineItems->count(),
+            'farmacias_count' => $lineItems->pluck('farmacia_id')->unique()->count(),
+            'total_reserva' => round((float) $lineItems->sum('total_reserva'), 2),
+            'valor_entrada_total' => round((float) $lineItems->sum('valor_entrada'), 2),
+            'valor_restante_total' => round((float) $lineItems->sum('valor_restante'), 2),
+        ];
+    }
 
-            $estadoPagamento = 'pago_'.strtolower($paymentMethod);
-            if (trim($paymentReference) !== '') {
-                $estadoPagamento .= '_'.$paymentReference;
-            }
+    private function buildCartViewItems(Collection $cartItems): Collection
+    {
+        $catalogMap = $this->catalogMapForCartItems($cartItems);
 
-            ReservaItem::create([
-                'reserva_id' => $reserva->id,
-                'medicamento_id' => (int) $data['medicamento_id'],
-                'quantidade' => (int) $data['quantidade'],
-                'preco' => (float) $catalogItem->preco,
-                'estado_pagamento' => $estadoPagamento,
-                'data_pagamento' => now()->toDateString(),
-                'stock_baixado_em' => now(),
-            ]);
+        return $cartItems->map(function (CarrinhoReservaItem $cartItem) use ($catalogMap): array {
+            $catalogItem = $catalogMap->get($this->catalogKey((int) $cartItem->farmacia_id, (int) $cartItem->medicamento_id));
+            $availableStock = $catalogItem
+                ? $this->availableStockForReservation((int) $cartItem->farmacia_id, (int) $cartItem->medicamento_id, $catalogItem)
+                : 0;
 
-            $medicineName = (string) ($catalogItem->medicamento?->nome ?: $catalogItem->medicamento?->name ?: 'Medicamento');
-            $patientName = (string) (User::query()->whereKey($patientId)->value('name') ?: 'Paciente');
-            if (Schema::hasTable('pharmacy_notifications')) {
-                try {
-                    PharmacyNotification::create([
-                        'pharmacy_id' => (int) $data['farmacia_id'],
-                        'farmacia_id' => (int) $data['farmacia_id'],
-                        'type' => 'new_reservation',
-                        'title' => 'Nova reserva recebida',
-                        'message' => "{$patientName} reservou {$medicineName} (Qtd: ".(int) $data['quantidade'].').',
-                        'data' => [
-                            'reservation_id' => $reserva->id,
-                            'reserva_farmacia_id' => $reserva->farmacia_reserva_id,
-                            'patient_id' => $patientId,
-                            'medicamento_id' => (int) $data['medicamento_id'],
-                            'reserva' => (int) ($reserva->farmacia_reserva_id ?: $reserva->id),
-                            'paciente' => $patientName,
-                            'nome_medicamento' => $medicineName,
-                            'quantidade' => (int) $data['quantidade'],
-                            'itens' => [[
-                                'farmaco' => $medicineName,
-                                'quantidade' => (int) $data['quantidade'],
-                                'preco' => (float) $catalogItem->preco,
-                                'estado_pagamento' => $estadoPagamento,
-                            ]],
-                            'metodo_pagamento' => strtolower($paymentMethod),
-                        ],
-                        'is_read' => false,
-                        'read_at' => null,
-                    ]);
-                } catch (Throwable $notificationException) {
-                    Log::warning('Reserva criada, mas falhou ao registrar notificação da farmácia.', [
-                        'reservation_id' => $reserva->id,
-                        'farmacia_id' => (int) $data['farmacia_id'],
-                        'error' => $notificationException->getMessage(),
-                    ]);
-                }
-            }
+            $unitPrice = $catalogItem ? round((float) $catalogItem->preco, 2) : null;
+            $subtotal = $unitPrice !== null ? round($unitPrice * (int) $cartItem->quantidade, 2) : null;
+            $isAvailable = $catalogItem !== null && $availableStock >= (int) $cartItem->quantidade;
+            $medicineName = (string) ($catalogItem?->medicamento?->nome ?: $catalogItem?->medicamento?->name ?: $cartItem->medicamento?->nome ?: $cartItem->medicamento?->name ?: 'Medicamento');
 
-            return $reserva;
+            return [
+                'id' => (int) $cartItem->id,
+                'farmacia_id' => (int) $cartItem->farmacia_id,
+                'medicamento_id' => (int) $cartItem->medicamento_id,
+                'quantidade' => (int) $cartItem->quantidade,
+                'selecionado' => (bool) $cartItem->selecionado,
+                'nome_farmacia' => (string) ($catalogItem?->farmacia?->nome ?: $cartItem->farmacia?->nome ?: 'Farmácia'),
+                'nome_medicamento' => $medicineName,
+                'preco_unitario' => $unitPrice,
+                'subtotal' => $subtotal,
+                'exige_receita' => (bool) ($catalogItem?->exige_receita ?? false),
+                'estoque_disponivel' => $availableStock,
+                'disponivel_para_checkout' => $isAvailable,
+                'mensagem_disponibilidade' => $isAvailable
+                    ? null
+                    : ($catalogItem
+                        ? "Quantidade indisponível agora para {$medicineName}."
+                        : "{$medicineName} deixou de estar disponível nesta farmácia."),
+            ];
         });
+    }
+
+    private function buildSelectedCartSummary(Collection $viewItems): array
+    {
+        $selectedPayable = $viewItems
+            ->filter(fn (array $item) => (bool) $item['selecionado'] && (bool) $item['disponivel_para_checkout']);
+
+        $entryTotal = round((float) $selectedPayable->sum(function (array $item): float {
+            $total = ((float) ($item['preco_unitario'] ?? 0)) * ((int) $item['quantidade']);
+
+            return (bool) $item['exige_receita']
+                ? round($total * 0.30, 2)
+                : round($total, 2);
+        }), 2);
+
+        return [
+            'selected_items_count' => $selectedPayable->count(),
+            'selected_pharmacies_count' => $selectedPayable->pluck('farmacia_id')->unique()->count(),
+            'selected_total' => round((float) $selectedPayable->sum(fn (array $item) => (float) ($item['subtotal'] ?? 0)), 2),
+            'selected_entry_total' => $entryTotal,
+        ];
+    }
+
+    private function selectedCartItemsForCheckout(User $user, ?array $selectedItemIds): Collection
+    {
+        $cart = $this->getOrCreateCart((int) $user->id);
+        $query = $cart->itens()->with(['farmacia', 'medicamento']);
+
+        if (is_array($selectedItemIds)) {
+            $selectedIds = collect($selectedItemIds)
+                ->map(fn ($value) => (int) $value)
+                ->filter(fn (int $value) => $value > 0)
+                ->unique()
+                ->values();
+
+            if ($selectedIds->isEmpty()) {
+                return collect();
+            }
+
+            $query->whereIn('id', $selectedIds->all());
+        } else {
+            $query->where('selecionado', true);
+        }
+
+        return $query->orderByDesc('criado_em')->get();
+    }
+
+    private function getOrCreateCart(int $patientId): CarrinhoReserva
+    {
+        return CarrinhoReserva::query()->firstOrCreate([
+            'paciente_id' => $patientId,
+        ]);
+    }
+
+    private function ensureCartItemOwnership(CarrinhoReservaItem $cartItem, int $patientId): void
+    {
+        if ((int) $cartItem->carrinho()->value('paciente_id') !== $patientId) {
+            abort(403);
+        }
+    }
+
+    private function catalogMapForCartItems(Collection $cartItems): Collection
+    {
+        if ($cartItems->isEmpty()) {
+            return collect();
+        }
+
+        $catalogItems = FarmaciaMedicamento::query()
+            ->with(['farmacia', 'medicamento'])
+            ->where(function ($query) use ($cartItems): void {
+                foreach ($cartItems as $cartItem) {
+                    $query->orWhere(function ($nested) use ($cartItem): void {
+                        $nested
+                            ->where('farmacia_id', (int) $cartItem->farmacia_id)
+                            ->where('medicamento_id', (int) $cartItem->medicamento_id);
+                    });
+                }
+            })
+            ->get();
+
+        return $catalogItems->keyBy(
+            fn (FarmaciaMedicamento $item) => $this->catalogKey((int) $item->farmacia_id, (int) $item->medicamento_id)
+        );
+    }
+
+    private function resolveCatalogItem(int $pharmacyId, int $medicineId, bool $forUpdate = false): ?FarmaciaMedicamento
+    {
+        $query = FarmaciaMedicamento::query()
+            ->with(['farmacia', 'medicamento'])
+            ->where('farmacia_id', $pharmacyId)
+            ->where('medicamento_id', $medicineId)
+            ->where('ativo', true)
+            ->whereHas('farmacia', fn ($builder) => $builder->where('estado', 'aprovada'));
+
+        if ($forUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first();
+    }
+
+    private function catalogKey(int $pharmacyId, int $medicineId): string
+    {
+        return $pharmacyId.':'.$medicineId;
     }
 
     private function resumoPagamentoReserva(FarmaciaMedicamento $catalogItem, int $quantidade): array
@@ -804,8 +1377,22 @@ public function store(Request $request): RedirectResponse
             return null;
         }
 
-        $reservationId = (int) ($payload['reservation_id'] ?? 0);
-        if ($reservationId < 1 || ! Reserva::query()->whereKey($reservationId)->exists()) {
+        $reservationIds = collect($payload['reservation_ids'] ?? [])
+            ->map(fn ($value) => (int) $value)
+            ->filter(fn (int $value) => $value > 0)
+            ->values();
+
+        if ($reservationIds->isEmpty()) {
+            $singleReservationId = (int) ($payload['reservation_id'] ?? 0);
+            if ($singleReservationId > 0) {
+                $reservationIds = collect([$singleReservationId]);
+            }
+        }
+
+        if (
+            $reservationIds->isEmpty()
+            || Reserva::query()->whereIn('id', $reservationIds->all())->count() !== $reservationIds->count()
+        ) {
             $request->session()->forget('paypal_capture_result.'.$orderId);
 
             return null;
@@ -837,12 +1424,7 @@ public function store(Request $request): RedirectResponse
 
     private function availableStockForReservation(int $pharmacyId, int $medicineId, ?FarmaciaMedicamento $catalogItem = null): int
     {
-        $catalogItem = $catalogItem ?: FarmaciaMedicamento::query()
-            ->with('farmacia')
-            ->where('farmacia_id', $pharmacyId)
-            ->where('medicamento_id', $medicineId)
-            ->where('ativo', true)
-            ->first();
+        $catalogItem = $catalogItem ?: $this->resolveCatalogItem($pharmacyId, $medicineId);
 
         if (! $catalogItem || strtolower((string) ($catalogItem->farmacia?->estado ?? '')) !== 'aprovada') {
             return 0;

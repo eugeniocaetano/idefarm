@@ -23,7 +23,7 @@
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Reservas ao longo do tempo</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Evolução temporal das reservas feitas pelos pacientes.</p>
             </div>
-            <form method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-center gap-2">
+            <form id="admin-reservas-period-form" data-period-form="reservas" method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="vendas_periodo" value="{{ $vendasPeriodo ?? 'month' }}">
                 <select name="reservas_periodo"
                         class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
@@ -36,10 +36,14 @@
                     Aplicar
                 </button>
                 <a href="{{ route('admin.dashboard.export_reservations', ['period' => ($reservasPeriodo ?? 'month'), 'format' => 'csv']) }}"
+                   data-export-link="reservas"
+                   data-export-format="csv"
                    class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                     CSV
                 </a>
                 <a href="{{ route('admin.dashboard.export_reservations', ['period' => ($reservasPeriodo ?? 'month'), 'format' => 'excel']) }}"
+                   data-export-link="reservas"
+                   data-export-format="excel"
                    class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                     Excel
                 </a>
@@ -56,7 +60,7 @@
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Vendas ao longo do tempo</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Total vendido por período (MZN).</p>
             </div>
-            <form method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-center gap-2">
+            <form id="admin-vendas-period-form" data-period-form="vendas" method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="reservas_periodo" value="{{ $reservasPeriodo ?? 'month' }}">
                 <select name="vendas_periodo"
                         class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
@@ -69,10 +73,14 @@
                     Aplicar
                 </button>
                 <a href="{{ route('admin.dashboard.export_sales', ['period' => ($vendasPeriodo ?? 'month'), 'format' => 'csv']) }}"
+                   data-export-link="vendas"
+                   data-export-format="csv"
                    class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                     CSV
                 </a>
                 <a href="{{ route('admin.dashboard.export_sales', ['period' => ($vendasPeriodo ?? 'month'), 'format' => 'excel']) }}"
+                   data-export-link="vendas"
+                   data-export-format="excel"
                    class="inline-flex items-center justify-center rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                     Excel
                 </a>
@@ -418,13 +426,164 @@
 
     updateAdminPanelCounters();
 
+    const initTimelinePeriodFilters = () => {
+        const reservationsForm = document.getElementById('admin-reservas-period-form');
+        const salesForm = document.getElementById('admin-vendas-period-form');
+        if (!reservationsForm || !salesForm) return;
+
+        const validPeriods = new Set(['week', 'month', 'year']);
+        const dashboardUrl = @json(route('admin.dashboard'));
+        const timelineSeriesUrl = @json(route('admin.dashboard.timeline_series'));
+        const reservationsExportUrl = @json(route('admin.dashboard.export_reservations'));
+        const salesExportUrl = @json(route('admin.dashboard.export_sales'));
+        let periodFiltersRequest = null;
+        let periodFiltersRequestId = 0;
+        const normalizePeriod = (value) => {
+            const normalized = String(value || '').toLowerCase().trim();
+            return validPeriods.has(normalized) ? normalized : 'month';
+        };
+
+        const readPeriods = () => {
+            const reservasSelect = reservationsForm.querySelector('[name="reservas_periodo"]');
+            const vendasSelect = salesForm.querySelector('[name="vendas_periodo"]');
+            return {
+                reservas: normalizePeriod(reservasSelect ? reservasSelect.value : 'month'),
+                vendas: normalizePeriod(vendasSelect ? vendasSelect.value : 'month'),
+            };
+        };
+
+        const writePeriods = ({ reservas, vendas }) => {
+            const reservasSelect = reservationsForm.querySelector('[name="reservas_periodo"]');
+            const vendasSelect = salesForm.querySelector('[name="vendas_periodo"]');
+            const hiddenVendas = reservationsForm.querySelector('input[name="vendas_periodo"]');
+            const hiddenReservas = salesForm.querySelector('input[name="reservas_periodo"]');
+            if (reservasSelect) reservasSelect.value = normalizePeriod(reservas);
+            if (vendasSelect) vendasSelect.value = normalizePeriod(vendas);
+            if (hiddenVendas) hiddenVendas.value = normalizePeriod(vendas);
+            if (hiddenReservas) hiddenReservas.value = normalizePeriod(reservas);
+        };
+
+        const syncUrl = ({ reservas, vendas }) => {
+            const target = new URL(dashboardUrl, window.location.origin);
+            const current = new URLSearchParams(window.location.search);
+            const aba = current.get('aba');
+            if (aba) {
+                target.searchParams.set('aba', aba);
+            }
+            target.searchParams.set('reservas_periodo', normalizePeriod(reservas));
+            target.searchParams.set('vendas_periodo', normalizePeriod(vendas));
+            window.history.replaceState({}, '', target.toString());
+        };
+
+        const updateExportLinks = ({ reservas, vendas }) => {
+            document.querySelectorAll('[data-export-link="reservas"]').forEach((link) => {
+                const format = String(link.dataset.exportFormat || 'csv').trim().toLowerCase();
+                const url = new URL(reservationsExportUrl, window.location.origin);
+                url.searchParams.set('period', normalizePeriod(reservas));
+                url.searchParams.set('format', format === 'excel' ? 'excel' : 'csv');
+                link.setAttribute('href', url.toString());
+            });
+
+            document.querySelectorAll('[data-export-link="vendas"]').forEach((link) => {
+                const format = String(link.dataset.exportFormat || 'csv').trim().toLowerCase();
+                const url = new URL(salesExportUrl, window.location.origin);
+                url.searchParams.set('period', normalizePeriod(vendas));
+                url.searchParams.set('format', format === 'excel' ? 'excel' : 'csv');
+                link.setAttribute('href', url.toString());
+            });
+        };
+
+        const setLoadingState = (isLoading) => {
+            [reservationsForm, salesForm].forEach((form) => {
+                const submitButton = form.querySelector('button[type="submit"]');
+                const select = form.querySelector('select[name="reservas_periodo"], select[name="vendas_periodo"]');
+                if (submitButton) submitButton.disabled = isLoading;
+                if (select) select.disabled = isLoading;
+            });
+        };
+
+        const fetchAndRenderPeriods = async ({ reservas, vendas }) => {
+            if (periodFiltersRequest) {
+                periodFiltersRequest.abort();
+            }
+
+            periodFiltersRequest = new AbortController();
+            periodFiltersRequestId += 1;
+            const requestId = periodFiltersRequestId;
+            setLoadingState(true);
+
+            try {
+                const url = new URL(timelineSeriesUrl, window.location.origin);
+                url.searchParams.set('reservas_periodo', normalizePeriod(reservas));
+                url.searchParams.set('vendas_periodo', normalizePeriod(vendas));
+
+                const response = await fetch(url.toString(), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                    signal: periodFiltersRequest.signal,
+                });
+
+                if (!response.ok) {
+                    throw new Error('Falha ao atualizar séries temporais.');
+                }
+
+                const payload = await response.json();
+                const nextPeriods = {
+                    reservas: normalizePeriod(payload.reservas_periodo),
+                    vendas: normalizePeriod(payload.vendas_periodo),
+                };
+
+                writePeriods(nextPeriods);
+                updateTemporalChart('adminReservationsTimelineChart', Array.isArray(payload.reservas_series) ? payload.reservas_series : []);
+                updateTemporalChart('adminSalesTimelineChart', Array.isArray(payload.vendas_series) ? payload.vendas_series : []);
+                updateExportLinks(nextPeriods);
+                syncUrl(nextPeriods);
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error(error);
+                }
+            } finally {
+                if (requestId === periodFiltersRequestId) {
+                    setLoadingState(false);
+                    periodFiltersRequest = null;
+                }
+            }
+        };
+
+        [reservationsForm, salesForm].forEach((form) => {
+            if (form.dataset.periodFilterBound === '1') return;
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                fetchAndRenderPeriods(readPeriods());
+            });
+
+            const select = form.querySelector('select[name="reservas_periodo"], select[name="vendas_periodo"]');
+            if (select) {
+                select.addEventListener('change', () => {
+                    form.requestSubmit();
+                });
+            }
+
+            form.dataset.periodFilterBound = '1';
+        });
+
+        writePeriods(readPeriods());
+        updateExportLinks(readPeriods());
+    };
+
+    const temporalCharts = {};
+
     const renderTemporalChart = (canvasId, scriptId, datasetLabel, color) => {
         const canvas = document.getElementById(canvasId);
         const source = document.getElementById(scriptId);
         if (!canvas || !source || typeof window.Chart !== 'function') return;
 
         const series = JSON.parse(source.textContent || '[]');
-        new Chart(canvas, {
+        temporalCharts[canvasId] = new Chart(canvas, {
             type: 'line',
             data: {
                 labels: series.map((item) => item.label),
@@ -451,12 +610,19 @@
         });
     };
 
+    const updateTemporalChart = (canvasId, series) => {
+        const chart = temporalCharts[canvasId];
+        if (!chart) return;
+
+        const normalizedSeries = Array.isArray(series) ? series : [];
+        chart.data.labels = normalizedSeries.map((item) => item.label);
+        chart.data.datasets[0].data = normalizedSeries.map((item) => item.value);
+        chart.update();
+    };
+
+    initTimelinePeriodFilters();
     renderTemporalChart('adminReservationsTimelineChart', 'admin-reservations-series-data', 'Reservas', '#1D4E89');
     renderTemporalChart('adminSalesTimelineChart', 'admin-sales-series-data', 'Vendas (MZN)', '#D9A441');
     })();
 </script>
 @endpush
-
-
-
-

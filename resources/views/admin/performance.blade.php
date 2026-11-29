@@ -3,6 +3,14 @@
 @section('title', 'IdeFarm | Ranking de Performance')
 
 @section('content')
+@php
+    $performanceCities = $ranking
+        ->map(fn ($item) => trim((string) ($item->farmacia?->cidade ?? '')))
+        ->filter()
+        ->unique()
+        ->sort()
+        ->values();
+@endphp
 <div class="space-y-6">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -14,7 +22,7 @@
     </div>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div class="space-y-3">
             <h2 class="text-lg font-bold text-gray-800 dark:text-white">Lista de performance</h2>
             <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-performance">
                 <div class="relative">
@@ -24,6 +32,20 @@
                            placeholder="Pesquisar farmácia"
                            class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                 </div>
+                <select data-table-filter data-filter-key="city"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Cidade: todas</option>
+                    @foreach ($performanceCities as $city)
+                        <option value="{{ $city }}">{{ $city }}</option>
+                    @endforeach
+                </select>
+                <select data-table-filter data-filter-key="tier"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Taxa: todas</option>
+                    <option value="alta">Alta (>= 80%)</option>
+                    <option value="media">Media (50% a 79,9%)</option>
+                    <option value="baixa">Baixa (&lt; 50%)</option>
+                </select>
             </div>
         </div>
         <div class="mt-4 overflow-x-auto">
@@ -40,7 +62,15 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @forelse ($ranking as $index => $item)
-                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                        @php
+                            $city = trim((string) ($item->farmacia?->cidade ?? ''));
+                            $taxa = (float) $item->taxa_conclusao;
+                            $tier = $taxa >= 0.8 ? 'alta' : ($taxa >= 0.5 ? 'media' : 'baixa');
+                        @endphp
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                            data-search-text="{{ strtolower(trim(($item->farmacia?->nome ?? '').' '.($item->farmacia?->cidade ?? '').' '.($index + 1))) }}"
+                            data-city="{{ $city }}"
+                            data-tier="{{ $tier }}">
                             <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">#{{ $index + 1 }}</td>
                             <td class="px-3 py-3">
                                 <p class="font-semibold text-gray-800 dark:text-white">{{ $item->farmacia?->nome ?? 'Farmácia' }}</p>

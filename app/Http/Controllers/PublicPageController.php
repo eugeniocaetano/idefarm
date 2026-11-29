@@ -367,15 +367,75 @@ class PublicPageController extends Controller
         $provinceCode = trim((string) $request->query('province_code', ''));
         $provinceName = trim((string) $request->query('province_name', ''));
         $normalize = static fn (?string $value): string => mb_strtolower(trim((string) $value), 'UTF-8');
+        $pickString = static function (array $item, array $keys): string {
+            foreach ($keys as $key) {
+                $value = data_get($item, $key);
+                if (is_scalar($value)) {
+                    $normalized = trim((string) $value);
+                    if ($normalized !== '') {
+                        return $normalized;
+                    }
+                }
+            }
+
+            return '';
+        };
+        $toNameList = static fn (array $names): \Illuminate\Support\Collection => collect($names)
+            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+            ->map(fn ($value) => ['code' => null, 'name' => trim((string) $value)])
+            ->values();
+
+        $defaultDistrictsByProvince = [
+            'cabo delgado' => ['Ancuabe', 'Balama', 'Chiure', 'Ibo', 'Macomia', 'Mecufi', 'Meluco', 'Mocimboa da Praia', 'Montepuez', 'Mueda', 'Muidumbe', 'Namuno', 'Nangade', 'Palma', 'Pemba', 'Quissanga'],
+            'gaza' => ['Bilene', 'Chibuto', 'Chicualacuala', 'Chigubo', 'Chokwe', 'Guija', 'Mabalane', 'Manjacaze', 'Massangena', 'Massingir', 'Xai-Xai'],
+            'inhambane' => ['Funhalouro', 'Govuro', 'Homoine', 'Inharrime', 'Inhassoro', 'Jangamo', 'Mabote', 'Massinga', 'Maxixe', 'Morrumbene', 'Panda', 'Vilankulo', 'Zavala', 'Inhambane'],
+            'manica' => ['Barue', 'Gondola', 'Guro', 'Macate', 'Machaze', 'Macossa', 'Manica', 'Mossurize', 'Sussundenga', 'Tambara', 'Vanduzi', 'Chimoio'],
+            'maputo cidade' => ['KaMpfumo', 'KaMavota', 'KaMaxaquene', 'KaMubukwana', 'KaTembe', 'KaNyaka'],
+            'maputo provincia' => ['Boane', 'Magude', 'Manhica', 'Marracuene', 'Matola', 'Matutuine', 'Moamba', 'Namaacha'],
+            'nampula' => ['Angoche', 'Erati', 'Ilha de Mocambique', 'Lalaua', 'Larde', 'Liupo', 'Malema', 'Meconta', 'Mecuburi', 'Memba', 'Mogincual', 'Mogovolas', 'Moma', 'Monapo', 'Mossuril', 'Muecate', 'Murrupula', 'Nacala', 'Nacaroa', 'Nampula', 'Rapale', 'Ribaue'],
+            'niassa' => ['Chimbonila', 'Cuamba', 'Lago', 'Lichinga', 'Majune', 'Mandimba', 'Marrupa', 'Maua', 'Mavago', 'Mecula', 'Metarica', 'Muembe', 'Ngauma', 'Nipepe', 'Sanga'],
+            'sofala' => ['Beira', 'Buzi', 'Caia', 'Chemba', 'Cheringoma', 'Chibabava', 'Dondo', 'Gorongosa', 'Machanga', 'Maringue', 'Marromeu', 'Muanza', 'Nhamatanda'],
+            'tete' => ['Angonia', 'Cahora-Bassa', 'Changara', 'Chifunde', 'Chiuta', 'Doa', 'Macanga', 'Marara', 'Maravia', 'Moatize', 'Mutarara', 'Tsangano', 'Zumbo', 'Tete'],
+            'zambezia' => ['Alto Molocue', 'Chinde', 'Derre', 'Gile', 'Gurue', 'Ile', 'Inhassunge', 'Lugela', 'Maganja da Costa', 'Milange', 'Mocuba', 'Mocubela', 'Molumbo', 'Morrumbala', 'Mulevala', 'Namacurra', 'Namarroi', 'Nicoadala', 'Pebane', 'Quelimane'],
+        ];
+        $defaultProvincias = $toNameList([
+            'Cabo Delgado',
+            'Gaza',
+            'Inhambane',
+            'Manica',
+            'Maputo Cidade',
+            'Maputo Provincia',
+            'Nampula',
+            'Niassa',
+            'Sofala',
+            'Tete',
+            'Zambezia',
+        ]);
+        $defaultDistritosAll = $toNameList(
+            collect($defaultDistrictsByProvince)
+                ->flatten()
+                ->unique(fn ($value) => $normalize((string) $value))
+                ->sort()
+                ->values()
+                ->all()
+        );
 
         $localPharmacies = Pharmacy::query()
             ->where('estado', 'aprovada')
             ->get(['provincia', 'cidade']);
+        if ($localPharmacies->isEmpty()) {
+            $localPharmacies = Pharmacy::query()->get(['provincia', 'cidade']);
+        }
 
         $fallbackProvincias = $localPharmacies
             ->pluck('provincia')
             ->filter(fn ($value) => is_string($value) && trim($value) !== '')
             ->map(fn ($value) => ['code' => null, 'name' => trim((string) $value)])
+            ->unique('name')
+            ->sortBy('name')
+            ->values();
+        $fallbackProvincias = $fallbackProvincias
+            ->merge($defaultProvincias)
             ->unique('name')
             ->sortBy('name')
             ->values();
@@ -387,6 +447,11 @@ class PublicPageController extends Controller
             ->unique('name')
             ->sortBy('name')
             ->values();
+        $fallbackDistritosAll = $fallbackDistritosAll
+            ->merge($defaultDistritosAll)
+            ->unique('name')
+            ->sortBy('name')
+            ->values();
         $fallbackDistritos = $fallbackDistritosAll;
         if ($provinceName !== '') {
             $targetProvince = $normalize($provinceName);
@@ -395,6 +460,11 @@ class PublicPageController extends Controller
                 ->pluck('cidade')
                 ->filter(fn ($value) => is_string($value) && trim((string) $value) !== '')
                 ->map(fn ($value) => ['code' => null, 'name' => trim((string) $value)])
+                ->unique('name')
+                ->sortBy('name')
+                ->values();
+            $fallbackDistritos = $fallbackDistritos
+                ->merge($toNameList($defaultDistrictsByProvince[$targetProvince] ?? []))
                 ->unique('name')
                 ->sortBy('name')
                 ->values();
@@ -410,11 +480,14 @@ class PublicPageController extends Controller
 
             $apiProvincias = collect((array) $apiProvinciasResponse->json('data'))
                 ->map(fn ($item) => [
-                    'code' => (string) ($item['code'] ?? ''),
-                    'name' => trim((string) ($item['designation'] ?? '')),
+                    'code' => $pickString((array) $item, ['code', 'id', 'province_code', 'provinceCode']),
+                    'name' => $pickString((array) $item, ['designation', 'name', 'description', 'province', 'province_name', 'provinceName']),
                 ])
                 ->filter(fn ($item) => $item['name'] !== '')
                 ->values();
+            if ($apiProvincias->isEmpty()) {
+                throw new \RuntimeException('Falha ao processar provincias da API.');
+            }
 
             $resolvedProvinceCode = $provinceCode;
             $resolvedProvinceName = $provinceName;
@@ -435,12 +508,16 @@ class PublicPageController extends Controller
                     ->acceptJson()
                     ->get('https://api.moz.melvinnunes.com/v1/provinces/'.$resolvedProvinceCode);
                 if ($provinceDetailsResponse->successful()) {
-                    $districtPayload = $provinceDetailsResponse->json('data.districtsAndMunicipalities');
+                    $provinceDetails = $provinceDetailsResponse->json('data');
+                    $districtPayload = data_get($provinceDetails, 'districtsAndMunicipalities');
                     if (! is_array($districtPayload)) {
-                        $districtPayload = $provinceDetailsResponse->json('data.districts_and_municipalities');
+                        $districtPayload = data_get($provinceDetails, 'districts_and_municipalities');
                     }
                     if (! is_array($districtPayload)) {
-                        $districtPayload = $provinceDetailsResponse->json('data.districts');
+                        $districtPayload = data_get($provinceDetails, 'districts');
+                    }
+                    if (! is_array($districtPayload) && is_array($provinceDetails) && array_is_list($provinceDetails)) {
+                        $districtPayload = $provinceDetails;
                     }
                     if (! is_array($districtPayload)) {
                         $districtPayload = [];
@@ -448,9 +525,9 @@ class PublicPageController extends Controller
 
                     $districts = collect((array) $districtPayload)
                         ->map(fn ($item) => [
-                            'code' => (string) ($item['code'] ?? ''),
-                            'name' => trim((string) ($item['designation'] ?? '')),
-                            'type' => (string) ($item['type'] ?? ''),
+                            'code' => $pickString((array) $item, ['code', 'id', 'district_code', 'districtCode']),
+                            'name' => $pickString((array) $item, ['designation', 'name', 'description', 'district', 'municipality', 'district_name', 'districtName', 'title']),
+                            'type' => $pickString((array) $item, ['type', 'category', 'kind']),
                         ])
                         ->filter(fn ($item) => $item['name'] !== '')
                         ->values();
@@ -467,6 +544,9 @@ class PublicPageController extends Controller
                     ->unique('name')
                     ->sortBy('name')
                     ->values();
+                if ($districts->isEmpty()) {
+                    $districts = $toNameList($defaultDistrictsByProvince[$targetProvince] ?? []);
+                }
             }
 
             return response()->json([

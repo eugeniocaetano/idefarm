@@ -1,4 +1,4 @@
-ï»¿
+
 
 <?php $__env->startSection('title', 'IdeFarm | Regras para Vendedores'); ?>
 
@@ -9,10 +9,10 @@
 
     <div class="space-y-5 text-gray-700">
         <div>
-            <h2 class="font-bold text-lg mb-2">1. Cadastro e AprovaÃ§Ã£o:</h2>
+            <h2 class="font-bold text-lg mb-2">1. Cadastro e Aprovação:</h2>
             <ul class="list-disc list-inside space-y-1">
                 <li>E necessario criar uma conta de vendedor e seguir os requisitos do Madala.</li>
-                <li>A aprovaÃ§Ã£o pode depender de verificacao de documentos e informacoes da empresa ou loja.</li>
+                <li>A aprovação pode depender de verificacao de documentos e informacoes da empresa ou loja.</li>
             </ul>
         </div>
 
@@ -26,8 +26,8 @@
         </div>
 
         <div>
-            <h2 class="font-bold text-lg mb-2">3. Conformidade com as leis e polÃ­ticas:</h2>
-            <p>O vendedor deve estar em conformidade com as leis de protecao ao consumidor, as polÃ­ticas da plataforma e as regras de cada pais ou regiao.</p>
+            <h2 class="font-bold text-lg mb-2">3. Conformidade com as leis e políticas:</h2>
+            <p>O vendedor deve estar em conformidade com as leis de protecao ao consumidor, as políticas da plataforma e as regras de cada pais ou regiao.</p>
         </div>
 
         <div>
@@ -39,14 +39,14 @@
         </div>
 
         <div>
-            <h2 class="font-bold text-lg mb-2">5. SeguranÃ§a e privacidade:</h2>
-            <p>O vendedor deve proteger os dados pessoais e financeiros dos clientes, garantindo a seguranÃ§a das transacoes.</p>
+            <h2 class="font-bold text-lg mb-2">5. Segurança e privacidade:</h2>
+            <p>O vendedor deve proteger os dados pessoais e financeiros dos clientes, garantindo a segurança das transacoes.</p>
         </div>
 
         <div>
             <h2 class="font-bold text-lg mb-2">6. Pontos Adicionais:</h2>
             <ul class="list-disc list-inside space-y-1">
-                <li>E importante oferecer um bom atÃ©ndimento ao cliente e cuidar da experiencia do consumidor.</li>
+                <li>E importante oferecer um bom aténdimento ao cliente e cuidar da experiencia do consumidor.</li>
                 <li>E fundamental ter um sistema de gestao de vendas e cuidar da logistica.</li>
                 <li>Apresentar ofertas, cupons de desconto e promocoes pode ajudar a atrair clientes e fidelizar.</li>
             </ul>
@@ -54,7 +54,7 @@
     </div>
 
     <p class="mt-8 text-gray-600 font-medium">
-        E crucial que o vendedor se familiarize com as regras e polÃ­ticas do Madala antes de iniciar a venda.
+        E crucial que o vendedor se familiarize com as regras e políticas do Madala antes de iniciar a venda.
     </p>
 </section>
 <?php $__env->stopSection(); ?>

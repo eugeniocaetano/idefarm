@@ -3,6 +3,14 @@
 @section('title', 'IdeFarm | Geofencing')
 
 @section('content')
+@php
+    $cidadesGeofencing = $farmacias
+        ->map(fn ($item) => trim((string) ($item->farmacia->cidade ?? '')))
+        ->filter()
+        ->unique()
+        ->sort()
+        ->values();
+@endphp
 <div class="space-y-6">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -16,7 +24,7 @@
     </div>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="space-y-3">
             <div>
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Validação de coordenadas</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Filtre por status automático ou validação manual.</p>
@@ -29,6 +37,13 @@
                            placeholder="Pesquisar farmácia"
                            class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                 </div>
+                <select data-table-filter data-filter-key="city"
+                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                    <option value="">Cidade: todas</option>
+                    @foreach ($cidadesGeofencing as $cidade)
+                        <option value="{{ $cidade }}">{{ $cidade }}</option>
+                    @endforeach
+                </select>
                 <select data-table-filter data-filter-key="auto"
                         class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     <option value="">Auto: todos</option>
@@ -64,8 +79,13 @@
                         @endphp
                         @php
                             $manualStatus = $item->manual_valid === null ? 'nao-verificado' : ($item->manual_valid ? 'validado' : 'invalido');
+                            $cidade = trim((string) ($pharmacy->cidade ?? ''));
                         @endphp
-                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-auto="{{ $item->auto_valid ? 'dentro' : 'fora' }}" data-manual="{{ $manualStatus }}">
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                            data-search-text="{{ strtolower(trim(($pharmacy->nome ?? '').' '.($pharmacy->cidade ?? '').' '.($item->auto_valid ? 'dentro do perimetro' : 'fora do perimetro').' '.$manualStatus)) }}"
+                            data-city="{{ $cidade }}"
+                            data-auto="{{ $item->auto_valid ? 'dentro' : 'fora' }}"
+                            data-manual="{{ $manualStatus }}">
                             <td class="px-3 py-3 font-semibold text-gray-800 dark:text-white">{{ $pharmacy->nome }}</td>
                             <td class="px-3 py-3 text-gray-500 dark:text-gray-400">{{ $pharmacy->cidade ?: 'N/A' }}</td>
                             <td class="px-3 py-3 text-gray-500 dark:text-gray-400">

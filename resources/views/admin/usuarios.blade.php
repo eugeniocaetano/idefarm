@@ -10,7 +10,7 @@
     $totalUsuarios = (int) array_sum($countsByRole ?? []);
 @endphp
 
-<div class="space-y-6">
+<div class="min-w-0 space-y-6">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Administração</p>
@@ -29,7 +29,7 @@
         </div>
     </div>
 
-    <section class="grid gap-4 md:grid-cols-4">
+    <section class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
             <p class="text-sm text-gray-500 dark:text-gray-400">Total de usuários</p>
             <h3 class="mt-2 text-2xl font-bold text-gray-800 dark:text-white">{{ $totalUsuarios }}</h3>
@@ -48,29 +48,97 @@
         </div>
     </section>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <section class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="space-y-3">
             <div>
                 <h2 class="text-lg font-bold text-gray-800 dark:text-white">Usuários cadastrados</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Filtre por perfil para localizar contas específicas.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2" data-admin-table-filter data-table-id="tabela-usuarios">
-                <div class="relative">
+            <div class="flex flex-wrap items-center gap-2"
+                 data-admin-table-filter
+                 data-table-id="tabela-usuarios"
+                 data-disable-date-range="1"
+                 data-skip-filter-switcher="1"
+                 data-users-filter-toolbar>
+                <div class="relative w-full sm:w-80">
                     <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
                     <input type="text"
                            data-table-search
                            placeholder="Pesquisar usuário"
-                           class="h-10 w-64 rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                           class="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                 </div>
-                <label for="filtro-usuarios" class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Perfil</label>
-                <select id="filtro-usuarios"
-                        data-table-filter data-filter-key="role"
-                        class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
-                    <option value="">Todos</option>
-                    <option value="administrador">Administrador</option>
-                    <option value="farmacia">Farmácia</option>
-                    <option value="paciente">Paciente</option>
-                </select>
+                <div class="relative">
+                    <button type="button"
+                            data-users-filter-toggle
+                            aria-expanded="false"
+                            aria-controls="usuarios-filter-menu"
+                            class="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 shadow-theme-xs hover:bg-gray-50 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+                        <i class="bi bi-funnel"></i>
+                        Filtros
+                    </button>
+
+                    <div id="usuarios-filter-menu"
+                         data-users-filter-menu
+                         class="hidden absolute right-0 z-20 mt-2 w-64 rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Mostrar filtros</p>
+                        <div class="mt-2 space-y-2">
+                            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                                <input type="checkbox" data-users-filter-switch="role" class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500">
+                                Perfil
+                            </label>
+                            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                                <input type="checkbox" data-users-filter-switch="status" class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500">
+                                Estado
+                            </label>
+                            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                                <input type="checkbox" data-users-filter-switch="date" class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500">
+                                Período de cadastro
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div data-users-filter="role" class="hidden items-center gap-2">
+                    <label for="filtro-usuarios" class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Perfil</label>
+                    <select id="filtro-usuarios"
+                            data-table-filter data-filter-key="role"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                        <option value="">Todos</option>
+                        <option value="administrador">Administrador</option>
+                        <option value="farmacia">Farmácia</option>
+                        <option value="paciente">Paciente</option>
+                    </select>
+                </div>
+
+                <div data-users-filter="status" class="hidden items-center gap-2">
+                    <label for="filtro-usuarios-status" class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Estado</label>
+                    <select id="filtro-usuarios-status"
+                            data-table-filter data-filter-key="status"
+                            class="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                        <option value="">Todos</option>
+                        <option value="ativo">Ativo</option>
+                        <option value="inativo">Inativo</option>
+                    </select>
+                </div>
+
+                <div data-users-filter="date" class="hidden table-filter-date-range flex flex-wrap items-center gap-2">
+                    <span class="table-filter-date-label text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Período
+                    </span>
+                    <input type="date"
+                           data-table-date-start
+                           aria-label="Data inicial"
+                           class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                    <input type="date"
+                           data-table-date-end
+                           aria-label="Data final"
+                           class="table-filter-date-input h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                    <button type="button"
+                            data-table-date-clear
+                            class="table-filter-date-clear inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                        Limpar datas
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -109,7 +177,10 @@
                         $ativo = (bool) ($user->is_active ?? true);
                         $cadastro = $user->created_at?->format('d/m/Y') ?: 'N/A';
                     @endphp
-                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60" data-role="{{ $perfilFiltro }}">
+                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                        data-role="{{ $perfilFiltro }}"
+                        data-status="{{ $ativo ? 'ativo' : 'inativo' }}"
+                        data-filter-date="{{ $user->created_at?->format('Y-m-d H:i:s') }}">
                         <td class="px-3 py-3 font-semibold">
                             <a href="{{ route('admin.users.show', $user) }}" class="text-brand-500 hover:underline">
                                 {{ $nomeExibicaoUsuario }}
@@ -158,3 +229,107 @@
     </section>
 </div>
 @endsection
+
+@push('scripts')
+<script data-ajax-exec>
+    (() => {
+        if (typeof window.__ideUsersFilterCleanup === 'function') {
+            window.__ideUsersFilterCleanup();
+        }
+
+        const controller = new AbortController();
+        const signal = controller.signal;
+        window.__ideUsersFilterCleanup = () => controller.abort();
+
+        const toolbar = document.querySelector('[data-users-filter-toolbar]');
+        if (!toolbar) return;
+
+        const tableId = toolbar.dataset.tableId || 'tabela-usuarios';
+        const toggleButton = toolbar.querySelector('[data-users-filter-toggle]');
+        const menu = toolbar.querySelector('[data-users-filter-menu]');
+        const switches = Array.from(toolbar.querySelectorAll('[data-users-filter-switch]'));
+
+        const clearFilterValues = (container) => {
+            if (!container) return;
+            container.querySelectorAll('select[data-table-filter], input[type="date"]').forEach((field) => {
+                const input = field;
+                if (!input.value) return;
+                input.value = '';
+                input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+                if (input.type === 'date') {
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+        };
+
+        const setFilterVisibility = (key, visible) => {
+            const block = toolbar.querySelector(`[data-users-filter="${key}"]`);
+            if (!block) return;
+            block.classList.toggle('hidden', !visible);
+            block.classList.toggle('inline-flex', visible && key !== 'date');
+            if (!visible) {
+                clearFilterValues(block);
+            }
+            window.applyAdminTableFilters?.(tableId);
+        };
+
+        const closeMenu = () => {
+            if (!menu || !toggleButton) return;
+            menu.classList.add('hidden');
+            toggleButton.setAttribute('aria-expanded', 'false');
+        };
+
+        const openMenu = () => {
+            if (!menu || !toggleButton) return;
+            menu.classList.remove('hidden');
+            toggleButton.setAttribute('aria-expanded', 'true');
+        };
+
+        const toggleMenu = () => {
+            if (!menu || !toggleButton) return;
+            const willOpen = menu.classList.contains('hidden');
+            if (willOpen) {
+                openMenu();
+            } else {
+                closeMenu();
+            }
+        };
+
+        toggleButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleMenu();
+        }, { signal });
+
+        document.addEventListener('click', (event) => {
+            if (!menu || !toggleButton) return;
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            if (menu.contains(target) || toggleButton.contains(target)) return;
+            closeMenu();
+        }, { signal });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                closeMenu();
+            }
+        }, { signal });
+
+        switches.forEach((switchInput) => {
+            const key = switchInput.getAttribute('data-users-filter-switch') || '';
+            if (!key) return;
+            switchInput.addEventListener('change', () => {
+                setFilterVisibility(key, switchInput.checked);
+            }, { signal });
+        });
+
+        const defaultVisible = ['role'];
+        switches.forEach((switchInput) => {
+            const key = switchInput.getAttribute('data-users-filter-switch') || '';
+            const checked = defaultVisible.includes(key);
+            switchInput.checked = checked;
+            setFilterVisibility(key, checked);
+        });
+    })();
+</script>
+@endpush

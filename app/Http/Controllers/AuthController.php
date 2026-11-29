@@ -279,7 +279,7 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()
-            ->route('home')
+            ->route('login')
             ->with('status', 'Sessao terminada com sucesso.');
     }
 
