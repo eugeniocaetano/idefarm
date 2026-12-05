@@ -243,6 +243,59 @@
         @endif
     </section>
 </div>
+
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+        <div class="mb-4">
+            <h2 class="text-lg font-semibold text-gray-800 dark:text-white">Comissão negociada</h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Configure a comissão específica acordada com esta farmácia. A alteração só afecta novos repasses.
+            </p>
+        </div>
+
+        <form method="POST" action="{{ route('admin.pharmacies.commission.update', $pharmacy) }}" class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            @csrf
+            @method('PUT')
+
+            <div>
+                <label for="commission_type" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Tipo de comissão</label>
+                <select id="commission_type" name="commission_type"
+                        class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-950 dark:text-white">
+                    <option value="percentage" @selected(old('commission_type', $pharmacy->commission_type ?? 'percentage') === 'percentage')>Percentagem (%)</option>
+                    <option value="fixed" @selected(old('commission_type', $pharmacy->commission_type ?? 'percentage') === 'fixed')>Valor fixo (MT)</option>
+                </select>
+                @error('commission_type')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+
+            <div>
+                <label for="commission_value" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Valor negociado</label>
+                <input id="commission_value" name="commission_value" type="number" min="0" step="0.01"
+                       value="{{ old('commission_value', $pharmacy->commission_value) }}"
+                       required
+                       class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                       placeholder="Ex.: 8.5">
+                @error('commission_value')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+
+            <div class="flex flex-col justify-end gap-3">
+                <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" name="commission_active" value="1"
+                           @checked(old('commission_active', $pharmacy->commission_active ?? false))
+                           class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                    Comissão activa
+                </label>
+                <button type="submit"
+                        class="inline-flex h-11 items-center justify-center rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700">
+                    Guardar comissão
+                </button>
+            </div>
+        </form>
+
+        <p class="mt-4 text-xs text-gray-500 dark:text-gray-400">
+            Se a comissão estiver desactivada, o repasse é calculado sem desconto de comissão.
+            Percentagens aceites: 0 a 100%. Valores fixos são limitados ao montante efectivamente recebido.
+        </p>
+    </section>
+
 @endsection
 
 @push('head')
