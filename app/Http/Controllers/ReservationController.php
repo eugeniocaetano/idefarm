@@ -730,17 +730,7 @@ class ReservationController extends Controller
 		MpesaGateway $gateway,
 		array $checkoutData
 			): array {
-				$feePercent = (float) SystemSetting::getValue(
-					'platform_fee_percent',
-					(string) config('idefarm.platform_fee_percent', 10)
-				);
-
-		$feeMin = (float) SystemSetting::getValue(
-			'platform_fee_min',
-			(string) config('idefarm.platform_fee_min', 0)
-		);
-
-		$results = [];
+				$results = [];
 
 		// Itens do checkout que contêm os valores realmente cobrados ao paciente.
 		$lineItems = collect($checkoutData['line_items'] ?? []);
@@ -802,15 +792,32 @@ class ReservationController extends Controller
 				continue;
 			}
 
-			// Comissão calculada exclusivamente sobre o valor recebido.
-			$commission = min(
-				$total,
-				max(round($total * ($feePercent / 100), 2), $feeMin)
-			);
+			// Comissão individual negociada com esta farmácia.
+// Sem negociação activa, não se desconta comissão: a farmácia recebe
+// integralmente o valor efectivamente cobrado ao paciente.
+            $commissionType = (string) ($reserva->farmacia?->commission_type ?: 'percentage');
+            $commissionValue = $reserva->farmacia?->commission_active
+                ? (float) ($reserva->farmacia?->commission_value ?? 0)
+                : 0.0;
 
-			$net = max(0, round($total - $commission, 2));
+            if ($commissionType === 'percentage') {
+                if ($commissionValue < 0 || $commissionValue > 100) {
+                    throw new \\RuntimeException('A comissão percentual da farmácia deve estar entre 0 e 100.');
+                }
+                $commission = round($total * ($commissionValue / 100), 2);
+            } elseif ($commissionType === 'fixed') {
+                if ($commissionValue < 0) {
+                    throw new \\RuntimeException('A comissão fixa da farmácia não pode ser negativa.');
+                }
+                $commission = round($commissionValue, 2);
+            } else {
+                throw new \\RuntimeException('Tipo de comissão inválido para a farmácia.');
+            }
 
-			$phone = trim((string) ($reserva->farmacia?->phone ?? ''));
+            $commission = min($total, $commission);
+            $net = max(0, round($total - $commission, 2));
+
+            $phone = trim((string) ($reserva->farmacia?->phone ?? ''));
 
 			$refs = $gateway->newReferences();
 
@@ -819,6 +826,8 @@ class ReservationController extends Controller
 				'reserva_id' => (int) $reserva->id,
 				'total_bruto' => $total,
 				'taxa_plataforma' => $commission,
+                'commission_type_applied' => $commissionType,
+                'commission_value_applied' => $commissionValue,
 				'total_liquido' => $net,
 				'status' => 'processando',
 				'mpesa_transaction_reference' => $refs['transaction_reference'],
