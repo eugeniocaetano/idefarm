@@ -802,16 +802,16 @@ class ReservationController extends Controller
 
             if ($commissionType === 'percentage') {
                 if ($commissionValue < 0 || $commissionValue > 100) {
-                    throw new \\RuntimeException('A comissão percentual da farmácia deve estar entre 0 e 100.');
+                    throw new \RuntimeException('A comissão percentual da farmácia deve estar entre 0 e 100.');
                 }
                 $commission = round($total * ($commissionValue / 100), 2);
             } elseif ($commissionType === 'fixed') {
                 if ($commissionValue < 0) {
-                    throw new \\RuntimeException('A comissão fixa da farmácia não pode ser negativa.');
+                    throw new \RuntimeException('A comissão fixa da farmácia não pode ser negativa.');
                 }
                 $commission = round($commissionValue, 2);
             } else {
-                throw new \\RuntimeException('Tipo de comissão inválido para a farmácia.');
+                throw new \RuntimeException('Tipo de comissão inválido para a farmácia.');
             }
 
             $commission = min($total, $commission);
