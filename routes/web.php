@@ -131,6 +131,7 @@ Route::middleware(['auth', 'force_password_change', 'role:admin'])->prefix('admi
     Route::post('/farmacias/{pharmacy}/bloquear', [AdminController::class, 'blockPharmacy'])->name('pharmacies.block')->middleware('permission:manage_pharmacies');
     Route::post('/farmacias/{pharmacy}/desbloquear', [AdminController::class, 'unblockPharmacy'])->name('pharmacies.unblock')->middleware('permission:manage_pharmacies');
     Route::post('/farmacias/{pharmacy}/rejeitar', [AdminController::class, 'rejectPharmacy'])->name('pharmacies.reject')->middleware('permission:manage_pharmacies');
+    Route::put('/farmacias/{pharmacy}/comissao', [AdminController::class, 'updatePharmacyCommission'])->name('pharmacies.commission.update')->middleware('permission:manage_pharmacies');
     Route::get('/farmacias/{pharmacy}', [AdminController::class, 'showPharmacy'])->name('pharmacies.show')->middleware('permission:manage_pharmacies');
     Route::get('/farmacias/{pharmacy}/documentos/{document}', [AdminController::class, 'viewPharmacyDocument'])->name('pharmacies.documents.view')->middleware('permission:manage_pharmacies');
     Route::get('/dashboard/exportar-reservas', [AdminController::class, 'exportDashboardReservations'])->name('dashboard.export_reservations');
