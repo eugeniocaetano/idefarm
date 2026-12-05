@@ -242,7 +242,6 @@
             </div>
         @endif
     </section>
-</div>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
         <div class="mb-4">
@@ -295,6 +294,7 @@
             Percentagens aceites: 0 a 100%. Valores fixos são limitados ao montante efectivamente recebido.
         </p>
     </section>
+</div>
 
 @endsection
 
