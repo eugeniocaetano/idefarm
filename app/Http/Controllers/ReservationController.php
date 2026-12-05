@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class ReservationController extends Controller
@@ -108,6 +109,7 @@ class ReservationController extends Controller
         $query = trim((string) ($data['q'] ?? ''));
         if ($query !== '') {
             session(['patient_last_public_query' => $query]);
+			
         }
 
         if ($request->expectsJson() || $request->ajax()) {
@@ -403,6 +405,45 @@ class ReservationController extends Controller
                 $selectedItems,
                 trim((string) ($data['q'] ?? session('patient_last_public_query', '')))
             );
+			
+			// O PayPal está configurado para receber USD.
+		$currency = $this->paypalCurrency();
+
+		if ($currency !== 'USD') {
+			throw ValidationException::withMessages([
+				'payment' => 'A conversão automática actualmente está configurada para USD.',
+			]);
+		}
+
+		// Valor original do checkout em Meticais.
+		$amountMzn = (float) $checkoutData['valor_entrada_total'];
+
+		if ($amountMzn <= 0) {
+			throw ValidationException::withMessages([
+				'payment' => 'O valor do pagamento é inválido.',
+			]);
+		}
+
+			// Obtém a taxa USD/MZN.
+			$exchange = $this->getUsdMznExchangeRate();
+
+			$exchangeRate = (float) $exchange['rate'];
+
+			// Converte MZN para USD.
+			// Exemplo: 3 MT / taxa USD-MZN = valor em USD.
+			$amountUsd = round($amountMzn / $exchangeRate, 2);
+
+			if ($amountUsd <= 0) {
+				throw ValidationException::withMessages([
+					'payment' => 'O valor convertido para USD é demasiado baixo.',
+				]);
+			}
+
+	// Guarda os dados da conversão para reutilizar na captura.
+	$checkoutData['paypal_exchange_rate'] = $exchangeRate;
+	$checkoutData['paypal_exchange_rate_date'] = $exchange['date'];
+	$checkoutData['paypal_amount_mzn'] = round($amountMzn, 2);
+	$checkoutData['paypal_amount_usd'] = $amountUsd;
             $currency = $this->paypalCurrency();
             $accessToken = $this->paypalAccessToken();
 
@@ -425,7 +466,7 @@ class ReservationController extends Controller
                         'description' => 'Reserva de medicamentos IdeFarm',
                         'amount' => [
                             'currency_code' => $currency,
-                            'value' => number_format((float) $checkoutData['valor_entrada_total'], 2, '.', ''),
+                            'value' => number_format($amountUsd, 2, '.', ''),
                         ],
                     ]],
                 ]);
@@ -643,7 +684,7 @@ class ReservationController extends Controller
                 (string) ($c2b['transaction_id'] ?: $c2b['third_party_reference'])
             );
 
-            $payoutResults = $this->iniciarRepassesMpesa($reservas, $gateway);
+           $payoutResults = $this->iniciarRepassesMpesa($reservas,$gateway,$checkoutData);
 
             $allSent = collect($payoutResults)->every(fn (array $payout) => in_array($payout['status'], ['enviado', 'pago'], true));
             $message = $allSent
@@ -665,144 +706,221 @@ class ReservationController extends Controller
         } catch (ValidationException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (Throwable $e) {
-            Log::error('Falha ao processar pagamento M-Pesa e repasses', [
-                'patient_id' => $request->user()?->id,
-                'error' => $e->getMessage(),
-            ]);
+			Log::error('Falha ao processar pagamento M-Pesa e repasses', [
+				'patient_id' => $request->user()?->id,
+				'exception' => get_class($e),
+				'error' => $e->getMessage(),
+				'file' => $e->getFile(),
+				'line' => $e->getLine(),
+				'trace' => $e->getTraceAsString(),
+			]);
 
-            return response()->json([
-                'message' => 'Não foi possível concluir o processamento M-Pesa. Se o cliente já autorizou a cobrança, verifique a transação antes de tentar novamente.',
-            ], 500);
-        }
+			return response()->json([
+				'message' => 'Não foi possível concluir o processamento M-Pesa. Verifique os detalhes no log do servidor.',
+			], 500);
+		}
     }
 
     /**
      * Cria um registo por farmácia antes de chamar o B2C.
      * Um registo existente nunca é reenviado automaticamente, evitando pagamentos duplicados.
      */
-    private function iniciarRepassesMpesa(Collection $reservas, MpesaGateway $gateway): array
-    {
-        $feePercent = (float) SystemSetting::getValue(
-            'platform_fee_percent',
-            (string) config('idefarm.platform_fee_percent', 10)
-        );
-        $feeMin = (float) SystemSetting::getValue(
-            'platform_fee_min',
-            (string) config('idefarm.platform_fee_min', 0)
-        );
+    private function iniciarRepassesMpesa(
+		Collection $reservas,
+		MpesaGateway $gateway,
+		array $checkoutData
+			): array {
+				$feePercent = (float) SystemSetting::getValue(
+					'platform_fee_percent',
+					(string) config('idefarm.platform_fee_percent', 10)
+				);
 
-        $results = [];
+		$feeMin = (float) SystemSetting::getValue(
+			'platform_fee_min',
+			(string) config('idefarm.platform_fee_min', 0)
+		);
 
-        foreach ($reservas as $reserva) {
-            $reserva->loadMissing('farmacia');
-            $existing = PharmacyPayout::query()->where('reserva_id', $reserva->id)->first();
+		$results = [];
 
-            if ($existing) {
-                $results[] = [
-                    'reserva_id' => (int) $reserva->id,
-                    'pharmacy_id' => (int) $reserva->farmacia_id,
-                    'status' => (string) $existing->status,
-                    'message' => 'Já existe um registo de repasse para esta reserva; não foi enviado novamente.',
-                ];
-                continue;
-            }
+		// Itens do checkout que contêm os valores realmente cobrados ao paciente.
+		$lineItems = collect($checkoutData['line_items'] ?? []);
 
-            $total = (float) ReservaItem::query()
-                ->where('reserva_id', $reserva->id)
-                ->selectRaw('COALESCE(SUM(quantidade * preco), 0) as total')
-                ->value('total');
+		foreach ($reservas as $reserva) {
+			$reserva->loadMissing('farmacia');
 
-            $commission = min($total, max(round($total * ($feePercent / 100), 2), $feeMin));
-            $net = max(0, round($total - $commission, 2));
-            $phone = trim((string) ($reserva->farmacia?->phone ?? ''));
-            $refs = $gateway->newReferences();
+			$pharmacyId = (int) $reserva->farmacia_id;
 
-            $payout = PharmacyPayout::create([
-                'pharmacy_id' => (int) $reserva->farmacia_id,
-                'reserva_id' => (int) $reserva->id,
-                'total_bruto' => $total,
-                'taxa_plataforma' => $commission,
-                'total_liquido' => $net,
-                'status' => 'processando',
-                'mpesa_transaction_reference' => $refs['transaction_reference'],
-                'mpesa_third_party_reference' => $refs['third_party_reference'],
-                'telefone_destino' => $phone,
-                'tentativas' => 1,
-                'autorizado_em' => now(),
-                'observacao' => 'Repasse automático após confirmação C2B.',
-            ]);
+			// Verificar se já existe um repasse para esta reserva.
+			$existing = PharmacyPayout::query()
+				->where('reserva_id', $reserva->id)
+				->first();
 
-            if ($phone === '' || $net <= 0) {
-                $payout->update([
-                    'status' => 'falhou',
-                    'erro' => $phone === '' ? 'A farmácia não tem número M-Pesa registado.' : 'O valor líquido do repasse é zero.',
-                ]);
-                $results[] = [
-                    'reserva_id' => (int) $reserva->id,
-                    'pharmacy_id' => (int) $reserva->farmacia_id,
-                    'payout_id' => (int) $payout->id,
-                    'status' => 'falhou',
-                    'message' => (string) $payout->erro,
-                ];
-                continue;
-            }
+			if ($existing) {
+				$results[] = [
+					'reserva_id' => (int) $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'status' => (string) $existing->status,
+					'message' => 'Já existe um registo de repasse para esta reserva; não foi enviado novamente.',
+				];
 
-            try {
-                $response = $gateway->b2c(
-                    $net,
-                    $phone,
-                    $refs['transaction_reference'],
-                    $refs['third_party_reference']
-                );
+				continue;
+			}
 
-                $accepted = ($response['response_code'] ?? '') === 'INS-0';
-                $transactionStatus = strtolower(trim((string) ($response['transaction_status'] ?? '')));
-                $completed = $accepted && in_array($transactionStatus, ['completed', 'success', 'successful', 'completed successfully'], true);
-                $payout->update([
-                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
-                    'pago_em' => $completed ? now() : null,
-                    'mpesa_transaction_id' => $response['transaction_id'] ?: null,
-                    'mpesa_conversation_id' => $response['conversation_id'] ?: null,
-                    'resposta_gateway' => $response['raw'] ?? [],
-                    'erro' => $accepted ? null : ($response['description'] ?: 'O M-Pesa recusou o pedido B2C.'),
-                    'enviado_em' => $accepted ? now() : null,
-                ]);
+			/*
+			 * IMPORTANTE:
+			 * O valor bruto deve ser apenas a entrada efectivamente cobrada
+			 * via C2B, e não o valor total dos medicamentos.
+			 *
+			 * Cada reserva pertence a uma farmácia. Por isso, somamos
+			 * apenas os valores de entrada dos itens dessa farmácia.
+			 */
+			$total = (float) $lineItems
+				->filter(function ($item) use ($pharmacyId) {
+					return (int) ($item['farmacia_id'] ?? 0) === $pharmacyId;
+				})
+				->sum(function ($item) {
+					return (float) ($item['valor_entrada'] ?? 0);
+				});
 
-                $results[] = [
-                    'reserva_id' => (int) $reserva->id,
-                    'pharmacy_id' => (int) $reserva->farmacia_id,
-                    'payout_id' => (int) $payout->id,
-                    'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
-                    'transaction_id' => $response['transaction_id'],
-                    'message' => $response['description'],
-                ];
-            } catch (Throwable $exception) {
-                // A ligação pode falhar depois de o pedido chegar ao gateway.
-                // Por segurança, não reenviar automaticamente este B2C.
-                $payout->update([
-                    'status' => 'verificacao',
-                    'erro' => 'Resultado incerto; consultar o estado no M-Pesa antes de qualquer novo envio. '.$exception->getMessage(),
-                ]);
+			$total = round($total, 2);
 
-                Log::warning('Resultado incerto ao submeter repasse B2C.', [
-                    'payout_id' => $payout->id,
-                    'third_party_reference' => $refs['third_party_reference'],
-                    'error' => $exception->getMessage(),
-                ]);
+			// Não efectuar transferências se não houver entrada identificada.
+			if ($total <= 0) {
+				Log::error('Repasse M-Pesa não iniciado: valor de entrada não encontrado no checkout.', [
+					'reserva_id' => $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'checkout_line_items' => $checkoutData['line_items'] ?? [],
+				]);
 
-                $results[] = [
-                    'reserva_id' => (int) $reserva->id,
-                    'pharmacy_id' => (int) $reserva->farmacia_id,
-                    'payout_id' => (int) $payout->id,
-                    'status' => 'verificacao',
-                    'message' => 'Resultado incerto. Consulte a transação antes de tentar novamente.',
-                ];
-            }
-        }
+				$results[] = [
+					'reserva_id' => (int) $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'status' => 'falhou',
+					'message' => 'Não foi possível identificar o valor efectivamente recebido para esta farmácia. Nenhuma transferência foi enviada.',
+				];
 
-        return $results;
-    }
+				continue;
+			}
 
+			// Comissão calculada exclusivamente sobre o valor recebido.
+			$commission = min(
+				$total,
+				max(round($total * ($feePercent / 100), 2), $feeMin)
+			);
+
+			$net = max(0, round($total - $commission, 2));
+
+			$phone = trim((string) ($reserva->farmacia?->phone ?? ''));
+
+			$refs = $gateway->newReferences();
+
+			$payout = PharmacyPayout::create([
+				'pharmacy_id' => $pharmacyId,
+				'reserva_id' => (int) $reserva->id,
+				'total_bruto' => $total,
+				'taxa_plataforma' => $commission,
+				'total_liquido' => $net,
+				'status' => 'processando',
+				'mpesa_transaction_reference' => $refs['transaction_reference'],
+				'mpesa_third_party_reference' => $refs['third_party_reference'],
+				'telefone_destino' => $phone,
+				'tentativas' => 1,
+				'autorizado_em' => now(),
+				'observacao' => 'Repasse automático após confirmação C2B. Calculado sobre o valor de entrada recebido.',
+			]);
+
+			if ($phone === '' || $net <= 0) {
+				$error = $phone === ''
+					? 'A farmácia não tem número M-Pesa registado.'
+					: 'O valor líquido do repasse é zero.';
+
+				$payout->update([
+					'status' => 'falhou',
+					'erro' => $error,
+				]);
+
+				$results[] = [
+					'reserva_id' => (int) $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'payout_id' => (int) $payout->id,
+					'status' => 'falhou',
+					'message' => $error,
+				];
+
+				continue;
+			}
+
+			try {
+				$response = $gateway->b2c(
+					$net,
+					$phone,
+					$refs['transaction_reference'],
+					$refs['third_party_reference']
+				);
+
+				$accepted = ($response['response_code'] ?? '') === 'INS-0';
+
+				$transactionStatus = strtolower(trim(
+					(string) ($response['transaction_status'] ?? '')
+				));
+
+				$completed = $accepted && in_array(
+					$transactionStatus,
+					['completed', 'success', 'successful', 'completed successfully'],
+					true
+				);
+
+				$payout->update([
+					'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
+					'pago_em' => $completed ? now() : null,
+					'mpesa_transaction_id' => $response['transaction_id'] ?? null,
+					'mpesa_conversation_id' => $response['conversation_id'] ?? null,
+					'resposta_gateway' => $response['raw'] ?? [],
+					'erro' => $accepted
+						? null
+						: ($response['description'] ?? 'O M-Pesa recusou o pedido B2C.'),
+					'enviado_em' => $accepted ? now() : null,
+				]);
+
+				$results[] = [
+					'reserva_id' => (int) $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'payout_id' => (int) $payout->id,
+					'total_bruto' => $total,
+					'taxa_plataforma' => $commission,
+					'total_liquido' => $net,
+					'status' => $completed ? 'pago' : ($accepted ? 'enviado' : 'falhou'),
+					'transaction_id' => $response['transaction_id'] ?? null,
+					'message' => $response['description'] ?? null,
+				];
+			} catch (Throwable $exception) {
+				// A ligação pode falhar depois de o pedido chegar ao gateway.
+				// Por segurança, não reenviar automaticamente este B2C.
+				$payout->update([
+					'status' => 'verificacao',
+					'erro' => 'Resultado incerto; consultar o estado no M-Pesa antes de qualquer novo envio. '
+						. $exception->getMessage(),
+				]);
+
+				Log::warning('Resultado incerto ao submeter repasse B2C.', [
+					'payout_id' => $payout->id,
+					'third_party_reference' => $refs['third_party_reference'],
+					'error' => $exception->getMessage(),
+				]);
+
+				$results[] = [
+					'reserva_id' => (int) $reserva->id,
+					'pharmacy_id' => $pharmacyId,
+					'payout_id' => (int) $payout->id,
+					'status' => 'verificacao',
+					'message' => 'Resultado incerto. Consulte a transacção antes de tentar novamente.',
+				];
+			}
+		}
+
+		return $results;
+	}
+	
     public function success(Request $request, Reserva $reserva): View
     {
         if ((int) $reserva->paciente_id !== (int) $request->user()->id) {
@@ -879,29 +997,32 @@ class ReservationController extends Controller
         return redirect()->to((string) $payload['redirect_url'])->with('status', (string) $payload['message']);
     }
 
-    private function resolveCheckoutData(Request $request, string $orderId, array $fallback): array
-    {
-        $checkoutData = $request->session()->get('paypal_checkout.'.$orderId);
-        if (is_array($checkoutData)) {
-            return $checkoutData;
-        }
+    private function resolveCheckoutData(
+		Request $request,
+		string $orderId,
+		array $fallback
+		): array {
+		$checkoutData = $request->session()->get('paypal_checkout.' . $orderId);
 
-        $selectedItems = $this->selectedCartItemsForCheckout(
-            $request->user(),
-            $fallback['selected_item_ids'] ?? null
-        );
+		if (
+			is_array($checkoutData)
+			&& isset(
+				$checkoutData['paypal_exchange_rate'],
+				$checkoutData['paypal_exchange_rate_date'],
+				$checkoutData['paypal_amount_usd'],
+				$checkoutData['paypal_amount_mzn']
+			)
+			&& (float) $checkoutData['paypal_exchange_rate'] > 0
+			&& (float) $checkoutData['paypal_amount_usd'] > 0
+			&& (float) $checkoutData['paypal_amount_mzn'] > 0
+		) {
+			return $checkoutData;
+		}
 
-        if ($selectedItems->isEmpty()) {
-            throw ValidationException::withMessages([
-                'order_id' => 'Sessão de checkout expirada. Recarregue a página e tente novamente.',
-            ]);
-        }
-
-        return $this->buildCheckoutDataFromCartItems(
-            $selectedItems,
-            trim((string) ($fallback['q'] ?? session('patient_last_public_query', '')))
-        );
-    }
+		throw ValidationException::withMessages([
+			'order_id' => 'Não foi possível recuperar os dados originais desta ordem PayPal, incluindo a taxa de câmbio. Por segurança, não é possível continuar a captura. Recarregue a página e inicie um novo pagamento.',
+		]);
+	}
 
     private function buildCapturePayload(Collection $reservas, string $query, string $message): array
     {
@@ -952,118 +1073,258 @@ class ReservationController extends Controller
         return route('patient.reservations.success', $routeParams);
     }
 
-    private function capturePayPalAndFinalize(Request $request, string $orderId, array $checkoutData): array
-    {
-        $cachedPayload = $this->resolveCapturedOrderFromSession($request, $orderId);
-        if ($cachedPayload !== null) {
-            return $cachedPayload;
-        }
+   private function capturePayPalAndFinalize(
+		Request $request,
+		string $orderId,
+		array $checkoutData
+	): array {
+		// Evita processar novamente uma ordem já finalizada nesta sessão.
+		$cachedPayload = $this->resolveCapturedOrderFromSession($request, $orderId);
 
-        try {
-            $accessToken = $this->paypalAccessToken();
-            $captureResponse = $this->paypalRequest()
-                ->withToken($accessToken)
-                ->acceptJson()
-                ->withHeaders([
-                    'Prefer' => 'return=representation',
-                ])
-                ->withBody('{}', 'application/json')
-                ->post($this->paypalBaseUrl().'/v2/checkout/orders/'.$orderId.'/capture');
-        } catch (ConnectionException $e) {
-            throw ValidationException::withMessages([
-                'order_id' => 'Falha de conexão SSL com o PayPal durante a captura.',
-            ]);
-        } catch (ValidationException $e) {
-            throw ValidationException::withMessages([
-                'order_id' => 'Não foi possível autenticar com o PayPal para capturar o pagamento.',
-            ]);
-        }
+		if ($cachedPayload !== null) {
+			return $cachedPayload;
+		}
 
-        if (! $captureResponse->successful()) {
-            $capturePayload = $captureResponse->json();
-            $issue = strtoupper((string) ($capturePayload['details'][0]['issue'] ?? ''));
+		// Confirma que a taxa e os valores originais estão associados à ordem.
+		$exchangeRate = (float) ($checkoutData['paypal_exchange_rate'] ?? 0);
+		$expectedUsd = (float) ($checkoutData['paypal_amount_usd'] ?? 0);
 
-            if ($issue === 'ORDER_ALREADY_CAPTURED') {
-                Log::info('PayPal order já estava capturada. Reutilizando detalhes da ordem.', [
-                    'order_id' => $orderId,
-                    'status' => $captureResponse->status(),
-                ]);
+		if ($exchangeRate <= 0 || $expectedUsd <= 0) {
+			throw ValidationException::withMessages([
+				'order_id' => 'Dados da taxa de câmbio ou do valor original da ordem PayPal inválidos.',
+			]);
+		}
 
-                $orderDetailsResponse = $this->paypalRequest()
-                    ->withToken($accessToken)
-                    ->acceptJson()
-                    ->asJson()
-                    ->get($this->paypalBaseUrl().'/v2/checkout/orders/'.$orderId);
+		try {
+			$accessToken = $this->paypalAccessToken();
 
-                if ($orderDetailsResponse->successful()) {
-                    $captureResponse = $orderDetailsResponse;
-                }
-            } else {
-                Log::warning('PayPal capture falhou', [
-                    'order_id' => $orderId,
-                    'status' => $captureResponse->status(),
-                    'payload' => $capturePayload,
-                ]);
-            }
-        }
+			$captureResponse = $this->paypalRequest()
+				->withToken($accessToken)
+				->acceptJson()
+				->withHeaders([
+					'Prefer' => 'return=representation',
+				])
+				->withBody('{}', 'application/json')
+				->post($this->paypalBaseUrl() . '/v2/checkout/orders/' . $orderId . '/capture');
 
-        if (! $captureResponse->successful()) {
-            $paypalError = $this->formatPayPalError($captureResponse->json());
+		} catch (ConnectionException $e) {
+			throw ValidationException::withMessages([
+				'order_id' => 'Falha de conexão SSL com o PayPal durante a captura.',
+			]);
 
-            throw ValidationException::withMessages([
-                'order_id' => $paypalError !== ''
-                    ? 'Falha ao capturar pagamento no PayPal: '.$paypalError
-                    : 'Falha ao capturar pagamento no PayPal.',
-            ]);
-        }
+		} catch (ValidationException $e) {
+			throw ValidationException::withMessages([
+				'order_id' => 'Não foi possível autenticar com o PayPal para capturar o pagamento.',
+			]);
+		}
 
-        $captureStatus = (string) $captureResponse->json('status');
-        if (strtoupper($captureStatus) !== 'COMPLETED') {
-            throw ValidationException::withMessages([
-                'order_id' => 'Pagamento não concluído no PayPal.',
-            ]);
-        }
+		// Se a ordem já tiver sido capturada, recupera os detalhes existentes.
+		if (! $captureResponse->successful()) {
+			$capturePayload = $captureResponse->json();
 
-        $captureId = (string) ($captureResponse->json('purchase_units.0.payments.captures.0.id') ?? $orderId);
-        $estadoPagamento = 'pago_paypal_'.$captureId;
+			$issue = strtoupper(
+				(string) ($capturePayload['details'][0]['issue'] ?? '')
+			);
 
-        $existingReservations = Reserva::query()
-            ->whereIn('id', ReservaItem::query()
-                ->where('estado_pagamento', $estadoPagamento)
-                ->pluck('reserva_id'))
-            ->get();
+			if ($issue === 'ORDER_ALREADY_CAPTURED') {
+				Log::info('PayPal order já estava capturada. Recuperando detalhes.', [
+					'order_id' => $orderId,
+				]);
 
-        if ($existingReservations->isNotEmpty()) {
-            $payload = $this->buildCapturePayload(
-                $existingReservations,
-                trim((string) ($checkoutData['q'] ?? '')),
-                'Pagamento confirmado. As reservas já estavam registradas.'
-            );
-            $this->storeCapturedOrderInSession($request, $orderId, $payload);
+				$orderDetailsResponse = $this->paypalRequest()
+					->withToken($accessToken)
+					->acceptJson()
+					->asJson()
+					->get($this->paypalBaseUrl() . '/v2/checkout/orders/' . $orderId);
 
-            return $payload;
-        }
+				if ($orderDetailsResponse->successful()) {
+					$captureResponse = $orderDetailsResponse;
+				}
+			} else {
+				Log::warning('PayPal capture falhou', [
+					'order_id' => $orderId,
+					'status' => $captureResponse->status(),
+					'payload' => $capturePayload,
+				]);
+			}
+		}
 
-        $reservas = $this->finalizeReservationsFromCheckout(
-            (int) $request->user()->id,
-            $checkoutData,
-            'paypal',
-            $captureId
-        );
+		if (! $captureResponse->successful()) {
+			$paypalError = $this->formatPayPalError($captureResponse->json());
 
-        $request->session()->forget('paypal_checkout.'.$orderId);
+			throw ValidationException::withMessages([
+				'order_id' => $paypalError !== ''
+					? 'Falha ao capturar pagamento no PayPal: ' . $paypalError
+					: 'Falha ao capturar pagamento no PayPal.',
+			]);
+		}
 
-        $payload = $this->buildCapturePayload(
-            $reservas,
-            trim((string) ($checkoutData['q'] ?? '')),
-            $reservas->count() > 1
-                ? 'Pagamento confirmado e reservas criadas com sucesso.'
-                : 'Pagamento confirmado e reserva criada com sucesso.'
-        );
-        $this->storeCapturedOrderInSession($request, $orderId, $payload);
+		// Verifica o estado da ordem.
+		$orderStatus = strtoupper(
+			(string) $captureResponse->json('status')
+		);
 
-        return $payload;
-    }
+		if ($orderStatus !== 'COMPLETED') {
+			throw ValidationException::withMessages([
+				'order_id' => 'Pagamento não concluído no PayPal.',
+			]);
+		}
+
+		// Recupera os dados da captura individual.
+		$capture = $captureResponse->json('purchase_units.0.payments.captures.0');
+
+		if (! is_array($capture)) {
+			throw ValidationException::withMessages([
+				'order_id' => 'Não foi possível identificar a captura do pagamento PayPal.',
+			]);
+		}
+
+		// Confirma que a captura individual também foi concluída.
+		if (strtoupper((string) ($capture['status'] ?? '')) !== 'COMPLETED') {
+			throw ValidationException::withMessages([
+				'order_id' => 'A captura individual do pagamento ainda não foi concluída.',
+			]);
+		}
+
+		$captureId = (string) ($capture['id'] ?? '');
+
+		if ($captureId === '') {
+			throw ValidationException::withMessages([
+				'order_id' => 'O PayPal não forneceu a referência da captura.',
+			]);
+		}
+
+		// Valida a moeda recebida.
+		$capturedCurrency = strtoupper(
+			(string) ($capture['amount']['currency_code'] ?? '')
+		);
+
+		if ($capturedCurrency !== 'USD') {
+			Log::error('Moeda inesperada na captura PayPal.', [
+				'order_id' => $orderId,
+				'currency' => $capturedCurrency,
+			]);
+
+			throw ValidationException::withMessages([
+				'order_id' => 'A moeda recebida pelo PayPal não corresponde à moeda esperada (USD).',
+			]);
+		}
+
+		// Valida o montante efectivamente capturado.
+		$capturedUsd = (float) (
+			$capture['amount']['value'] ?? 0
+		);
+
+		if ($capturedUsd <= 0) {
+			throw ValidationException::withMessages([
+				'order_id' => 'O valor capturado pelo PayPal é inválido.',
+			]);
+		}
+
+		// Compara em cêntimos para evitar problemas de precisão decimal.
+		$expectedCents = (int) round($expectedUsd * 100);
+		$capturedCents = (int) round($capturedUsd * 100);
+
+		if ($expectedCents !== $capturedCents) {
+			Log::error('Divergência no valor capturado pelo PayPal.', [
+				'order_id' => $orderId,
+				'expected_usd' => $expectedUsd,
+				'captured_usd' => $capturedUsd,
+			]);
+
+			throw ValidationException::withMessages([
+				'order_id' => 'O valor capturado pelo PayPal não corresponde ao valor original da ordem.',
+			]);
+		}
+
+		// Converte o valor efectivamente recebido para MZN.
+		// Utiliza a taxa guardada na criação da ordem.
+		$capturedMzn = round($capturedUsd * $exchangeRate, 2);
+
+		if ($capturedMzn <= 0) {
+			throw ValidationException::withMessages([
+				'order_id' => 'O valor convertido para MZN é inválido.',
+			]);
+		}
+
+		$estadoPagamento = 'pago_paypal_' . $captureId;
+
+		// Verifica se as reservas já foram criadas numa tentativa anterior.
+		$existingReservations = Reserva::query()
+			->whereIn(
+				'id',
+				ReservaItem::query()
+					->where('estado_pagamento', $estadoPagamento)
+					->pluck('reserva_id')
+			)
+			->get();
+
+		if ($existingReservations->isNotEmpty()) {
+			$reservas = $existingReservations;
+
+			$mensagem = 'Pagamento confirmado. As reservas já estavam registradas.';
+		} else {
+			// Cria as reservas apenas depois de confirmar a captura.
+			$reservas = $this->finalizeReservationsFromCheckout(
+				(int) $request->user()->id,
+				$checkoutData,
+				'paypal',
+				$captureId
+			);
+
+			$mensagem = $reservas->count() > 1
+				? 'Pagamento confirmado e reservas criadas com sucesso.'
+				: 'Pagamento confirmado e reserva criada com sucesso.';
+		}
+
+		/*
+		 * Prepara os valores em MZN para os repasses.
+		 *
+		 * A conversão pode gerar uma diferença de alguns cêntimos
+		 * devido ao arredondamento do valor em USD.
+		 */
+		$payoutCheckoutData = $this->adjustCheckoutDataForPayPalCapture(
+			$checkoutData,
+			$capturedMzn
+		);
+
+		// Inicia os repasses B2C para as farmácias.
+		// A função iniciarRepassesMpesa já verifica se existe um
+		// PharmacyPayout para a reserva, evitando duplicações.
+		$gateway = app(MpesaGateway::class);
+
+		$payoutResults = $this->iniciarRepassesMpesa(
+			$reservas,
+			$gateway,
+			$payoutCheckoutData
+		);
+
+		Log::info('PayPal: captura confirmada e processamento dos repasses iniciado.', [
+			'order_id' => $orderId,
+			'capture_id' => $captureId,
+			'captured_usd' => $capturedUsd,
+			'exchange_rate' => $exchangeRate,
+			'captured_mzn' => $capturedMzn,
+			'payout_results' => $payoutResults,
+		]);
+
+		// A sessão original deixa de ser necessária.
+		$request->session()->forget('paypal_checkout.' . $orderId);
+
+		$payload = $this->buildCapturePayload(
+			$reservas,
+			trim((string) ($checkoutData['q'] ?? '')),
+			$mensagem
+		);
+
+		$this->storeCapturedOrderInSession(
+			$request,
+			$orderId,
+			$payload
+		);
+
+		return $payload;
+	}
 
     private function finalizeReservationsFromCheckout(
         int $patientId,
@@ -1607,4 +1868,101 @@ class ReservationController extends Controller
 
         return $hasColumn;
     }
+	
+	private function adjustCheckoutDataForPayPalCapture(
+		array $checkoutData,
+		float $capturedMzn
+	): array {
+		$lineItems = $checkoutData['line_items'] ?? [];
+
+		if (! is_array($lineItems) || empty($lineItems)) {
+			throw ValidationException::withMessages([
+				'order_id' => 'Não existem itens de checkout para calcular os repasses.',
+			]);
+		}
+
+		$originalTotalCents = 0;
+
+		foreach ($lineItems as $item) {
+			$originalTotalCents += (int) round(
+				((float) ($item['valor_entrada'] ?? 0)) * 100
+			);
+		}
+
+		if ($originalTotalCents <= 0) {
+			throw ValidationException::withMessages([
+				'order_id' => 'O valor original das entradas é inválido.',
+			]);
+		}
+
+		$targetCents = (int) round($capturedMzn * 100);
+
+		if ($targetCents <= 0) {
+			throw ValidationException::withMessages([
+				'order_id' => 'O valor disponível para os repasses é inválido.',
+			]);
+		}
+
+		$allocatedCents = 0;
+		$lastKey = array_key_last($lineItems);
+
+		foreach ($lineItems as $key => $item) {
+			$originalItemCents = (int) round(
+				((float) ($item['valor_entrada'] ?? 0)) * 100
+			);
+
+			if ($key === $lastKey) {
+				// O último item recebe o restante para garantir
+				// que a soma final seja exactamente igual ao total.
+				$itemCents = $targetCents - $allocatedCents;
+			} else {
+				$itemCents = (int) round(
+					($originalItemCents / $originalTotalCents) * $targetCents
+				);
+
+				$allocatedCents += $itemCents;
+			}
+
+			$lineItems[$key]['valor_entrada'] = $itemCents / 100;
+		}
+
+		$checkoutData['line_items'] = $lineItems;
+		$checkoutData['valor_entrada_total'] = $targetCents / 100;
+
+		return $checkoutData;
+	}
+	
+	private function getUsdMznExchangeRate(): array
+{
+    return Cache::remember('idefarm.usd_mzn.exchange_rate', now()->addMinutes(30), function () {
+        $response = Http::acceptJson()
+            ->timeout(15)
+            ->get('https://api.frankfurter.dev/v2/rate/USD/MZN');
+
+        if (! $response->successful()) {
+            throw ValidationException::withMessages([
+                'payment' => 'Não foi possível obter a taxa de câmbio USD/MZN. Tente novamente.',
+            ]);
+        }
+
+        $data = $response->json();
+
+        $rate = (float) ($data['rate'] ?? 0);
+
+        if (
+            strtoupper((string) ($data['base'] ?? '')) !== 'USD'
+            || strtoupper((string) ($data['quote'] ?? '')) !== 'MZN'
+            || $rate <= 0
+        ) {
+            throw ValidationException::withMessages([
+                'payment' => 'A taxa de câmbio USD/MZN recebida é inválida.',
+            ]);
+        }
+
+        return [
+            'rate' => $rate,
+            'date' => (string) ($data['date'] ?? now()->toDateString()),
+        ];
+    });
+}
 }
