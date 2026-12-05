@@ -745,6 +745,44 @@ class AdminController extends Controller
         return view('admin.system-logs', compact('logs', 'eventos', 'eventFilter'));
     }
 
+    public function updatePharmacyCommission(Request $request, Pharmacy $pharmacy): RedirectResponse
+    {
+        $data = $request->validate([
+            'commission_type' => ['required', Rule::in(['percentage', 'fixed'])],
+            'commission_value' => ['required', 'numeric', 'min:0'],
+            'commission_active' => ['nullable', 'boolean'],
+        ], [
+            'commission_type.required' => 'Seleccione o tipo de comissão.',
+            'commission_value.required' => 'Informe o valor da comissão.',
+            'commission_value.numeric' => 'O valor da comissão deve ser numérico.',
+            'commission_value.min' => 'A comissão não pode ser negativa.',
+        ]);
+
+        if ($data['commission_type'] === 'percentage' && (float) $data['commission_value'] > 100) {
+            return back()->withErrors([
+                'commission_value' => 'A comissão percentual não pode ultrapassar 100%.',
+            ])->withInput();
+        }
+
+        $pharmacy->forceFill([
+            'commission_type' => $data['commission_type'],
+            'commission_value' => round((float) $data['commission_value'], 2),
+            'commission_active' => $request->boolean('commission_active'),
+        ])->save();
+
+        Log::info('Comissão da farmácia actualizada pelo administrador.', [
+            'pharmacy_id' => $pharmacy->id,
+            'commission_type' => $pharmacy->commission_type,
+            'commission_value' => $pharmacy->commission_value,
+            'commission_active' => $pharmacy->commission_active,
+            'admin_id' => $request->user()?->id,
+        ]);
+
+        return redirect()
+            ->route('admin.pharmacies.show', $pharmacy)
+            ->with('status', 'Comissão da farmácia actualizada com sucesso.');
+    }
+
     public function showPharmacy(Pharmacy $pharmacy): View
     {
         $pharmacy->load(['user', 'historicosEstado.administrador']);
