@@ -39,6 +39,9 @@ class Pharmacy extends Model
         'subscription_ends_at',
         'subscription_last_payment_at',
         'onboarding_payment_token',
+        'commission_type',
+        'commission_value',
+        'commission_active',
         'notificar_vencidos',
         'notificar_vencimento_proximo',
         'mostrar_estoque_busca',
@@ -79,6 +82,8 @@ class Pharmacy extends Model
             'subscription_started_at' => 'datetime',
             'subscription_ends_at' => 'datetime',
             'subscription_last_payment_at' => 'datetime',
+            'commission_value' => 'decimal:2',
+            'commission_active' => 'boolean',
         ];
     }
 
